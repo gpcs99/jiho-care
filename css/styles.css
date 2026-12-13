@@ -1,0 +1,10 @@
+body {
+  font-family: 'Noto Sans KR', sans-serif;
+  background-color: #f4f6f9;
+  -webkit-tap-highlight-color: transparent;
+  word-break: keep-all;
+}
+
+.btn-press:active {
+  transform: scale(0.97);
+}

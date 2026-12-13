@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>지호 돌봄 & 등하원 보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="pb-12 text-slate-800">
+
+  <!-- Firebase 미설정 시 상단 알림 배너 -->
+  <div id="setupBanner" class="hidden bg-amber-500 text-white px-4 py-3 text-sm font-bold text-center shadow">
+    ⚠️ 현재 로컬 미리보기 모드입니다. 코드 내 <code>firebaseConfig</code>를 입력하면 가족 실시간 동기화가 작동합니다.
+  </div>
+
+  <!-- 1. 상단 헤더: 오늘 날짜 & 사용자 선택 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+    <div class="max-w-lg mx-auto px-4 pt-4 pb-3">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <p id="todayDateText" class="text-sm font-bold text-indigo-600"></p>
+          <h1 class="text-2xl font-black tracking-tight text-slate-900">지호 돌봄 보드</h1>
+        </div>
+        <div id="syncIndicator" class="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-bold border border-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="syncText">동기화 대기</span>
+        </div>
+      </div>
+
+      <!-- 현재 사용자 선택 -->
+      <div class="bg-slate-100 p-2 rounded-xl flex items-center justify-between gap-1">
+        <span class="text-xs font-bold text-slate-500 pl-2 shrink-0">내 이름:</span>
+        <div class="grid grid-cols-4 gap-1.5 w-full" id="roleSelector">
+          <button onclick="setRole('할머니')" data-role="할머니" class="role-btn py-2 rounded-lg text-sm font-bold transition">할머니</button>
+          <button onclick="setRole('할아버지')" data-role="할아버지" class="role-btn py-2 rounded-lg text-sm font-bold transition">할아버지</button>
+          <button onclick="setRole('아빠')" data-role="아빠" class="role-btn py-2 rounded-lg text-sm font-bold transition">아빠</button>
+          <button onclick="setRole('엄마')" data-role="엄마" class="role-btn py-2 rounded-lg text-sm font-bold transition">엄마</button>
+        </div>
+      </div>
+
+      <!-- 상단 빠른 이동 바 -->
+      <nav class="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="섹션 바로가기">
+        <button type="button" onclick="jumpToSection('sec-checklist')" class="btn-press shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full text-xs font-extrabold">📋 준비물</button>
+        <button type="button" onclick="jumpToSection('sec-daycare')" class="btn-press shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🎒 등·하원</button>
+        <button type="button" onclick="jumpToSection('sec-sleep')" class="btn-press shrink-0 bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🌙 수면</button>
+        <button type="button" onclick="jumpToSection('sec-meal')" class="btn-press shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🍚 식사·약</button>
+        <button type="button" onclick="jumpToSection('sec-schedule')" class="btn-press shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full text-xs font-extrabold">📅 일정·달력</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-5">
+
+    <!-- 2. 실시간 상태 & 오늘의 돌봄 요약 카드 -->
+    <section class="bg-gradient-to-br from-indigo-600 to-blue-700 rounded-2xl p-5 text-white shadow-md">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full">현재 지호 상태</span>
+        <span id="parentStayBadge" class="text-xs font-bold bg-amber-400 text-slate-900 px-2.5 py-1 rounded-full"></span>
+      </div>
+      <div id="currentStatusDisplay" class="text-2xl font-black mt-2 mb-1">아직 오늘 기록이 없어요</div>
+      <p id="currentStatusSub" class="text-sm text-indigo-100 mb-4">아래 버튼을 누르면 가족 모두에게 바로 표시됩니다.</p>
+
+      <div id="todaySummaryBox" class="bg-white/15 backdrop-blur-sm rounded-xl p-3.5 grid grid-cols-2 gap-3 border border-white/20">
+        <div>
+          <div id="targetDayLabel1" class="text-xs text-indigo-100 font-medium mb-0.5">오늘 등원 담당</div>
+          <div id="todayDropoff" class="text-lg font-extrabold flex items-center gap-1.5">-</div>
+        </div>
+        <div class="border-l border-white/20 pl-3">
+          <div id="targetDayLabel2" class="text-xs text-indigo-100 font-medium mb-0.5">오늘 하원 담당</div>
+          <div id="todayPickup" class="text-lg font-extrabold flex items-center gap-1.5">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 부모님 전용 '음성 & 한줄 메모' 카드 -->
+    <section class="bg-gradient-to-r from-amber-500 to-orange-500 rounded-2xl p-4 text-white shadow-md">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base font-black flex items-center gap-2">
+          <span>🎤</span> 부모님 음성 & 한줄 메모
+        </h2>
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs bg-white/25 px-2.5 py-0.5 rounded-full font-bold">타자 없이 말로 남기기</span>
+          <button type="button" onclick="configureGeminiKey()" class="text-xs bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded-full font-bold transition" title="Gemini API 키 설정">⚙️ AI 설정</button>
+        </div>
+      </div>
+      <p class="text-xs text-amber-100 mb-3">버튼을 누르고 말씀하시면 메모장에 텍스트로 자동 등록됩니다.</p>
+
+      <button onclick="startVoiceInput()" class="btn-press w-full bg-white text-orange-600 font-black py-3.5 px-4 rounded-xl text-base flex items-center justify-center gap-2 shadow-sm transition hover:bg-amber-50">
+        <span class="text-xl">🎙️</span> <span id="voiceBtnText">터치하고 말씀하세요 (음성 입력)</span>
+      </button>
+    </section>
+
+    <!-- 4. 공지 & 지호 준비물 체크리스트 -->
+    <section id="sec-checklist" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-checklist')" class="w-full flex items-center justify-between text-left">
+        <h2 class="text-base font-extrabold text-slate-800">📋 공지 & 지호 준비물</h2>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">체크=완료 · 글씨=수정</span>
+          <span id="sec-checklist-chevron" class="text-slate-400 text-sm font-bold transition-transform">▾</span>
+        </div>
+      </button>
+
+      <div id="sec-checklist-body" class="mt-3">
+        <form onsubmit="addChecklistItem(event)" class="flex gap-2 mb-3">
+          <input type="text" id="memoInput" placeholder="예: 수요일 낮잠이불 보내기" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-indigo-500" />
+          <button type="submit" class="btn-press bg-indigo-600 text-white font-bold px-4 rounded-xl text-sm shrink-0">등록</button>
+        </form>
+
+        <ul id="checklistContainer" class="space-y-2"></ul>
+      </div>
+    </section>
+
+    <!-- 5. 원터치 알림 버튼 -->
+    <section id="sec-daycare" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-daycare')" class="w-full flex items-center justify-between text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+          <span>👆 터치 한 번으로 바로 알리기</span>
+          <span class="text-xs font-normal text-slate-400">누르면 즉시 기록</span>
+        </h2>
+        <span id="sec-daycare-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+      </button>
+      <div id="sec-daycare-body" class="hidden mt-3">
+      <div class="grid grid-cols-1 gap-2.5">
+        <button id="daycareBtn" onclick="toggleDaycare()" class="btn-press w-full bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-500 text-emerald-900 rounded-xl py-4 px-5 flex items-center justify-between transition">
+          <span class="flex items-center gap-3 text-lg font-black" id="daycareBtnLabel">
+            <span class="text-2xl">🎒</span> 어린이집 등원
+          </span>
+          <span class="text-xs font-bold bg-emerald-500 text-white px-2.5 py-1 rounded-lg" id="daycareBtnBadge">등원 누르기</span>
+        </button>
+
+        <div class="space-y-1.5">
+          <button id="outingBtn" onclick="toggleOuting()" class="btn-press w-full bg-amber-50 hover:bg-amber-100 border-2 border-amber-500 text-amber-950 rounded-xl py-4 px-5 flex items-center justify-between transition">
+            <span class="flex items-center gap-3 text-lg font-black" id="outingBtnLabel">
+              <span class="text-2xl">🚶‍♂️</span> 지호랑 외출
+            </span>
+            <span class="text-xs font-bold bg-amber-500 text-white px-2.5 py-1 rounded-lg" id="outingBtnBadge">누르기</span>
+          </button>
+          <input type="text" id="outingMemoInput" placeholder="외출 장소/메모 (선택, 예: 이케아, 놀이터)" class="w-full bg-amber-50/40 border border-amber-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+        </div>
+      </div>
+
+      <!-- 최근 알림 기록 -->
+      <div class="mt-4 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-500">최근 알림 기록 (눌러서 수정)</span>
+          <button onclick="clearLogs()" class="text-xs text-slate-400 underline">기록 비우기</button>
+        </div>
+        <ul id="actionLogList" class="space-y-1.5 text-sm text-slate-700">
+          <li class="text-slate-400 text-xs py-1">아직 기록된 알림이 없습니다.</li>
+        </ul>
+      </div>
+      </div>
+    </section>
+
+    <!-- 6. 수면 시간 기록 (트래커) 카드 -->
+    <section id="sec-sleep" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-sleep')" class="w-full flex items-center justify-between text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
+          <span>😴</span> 수면 시간 기록
+        </h2>
+        <div class="flex items-center gap-2">
+          <span id="sleepStatusBadge" class="text-xs font-bold text-slate-400">대기 중</span>
+          <span id="sec-sleep-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        </div>
+      </button>
+      <div id="sec-sleep-body" class="hidden mt-3">
+
+      <button id="sleepBtn" onclick="toggleSleep()" class="btn-press w-full bg-violet-50 hover:bg-violet-100 border-2 border-violet-500 text-violet-950 rounded-xl py-4 px-5 flex items-center justify-between transition">
+        <span class="flex items-center gap-3 text-lg font-black" id="sleepBtnLabel">
+          <span class="text-2xl">🌙</span> 수면 시작
+        </span>
+        <span class="text-xs font-bold bg-violet-600 text-white px-2.5 py-1 rounded-lg" id="sleepBtnBadge">시작하기</span>
+      </button>
+
+      <div id="sleepProgressInfo" class="hidden mt-2.5 text-xs font-bold text-violet-700 bg-violet-50 px-3 py-2 rounded-lg flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="sleepStartTimeText"></span>
+          <button onclick="openSleepStartEdit()" class="text-[11px] bg-white border border-violet-300 text-violet-700 px-2 py-0.5 rounded-md hover:bg-violet-100">시간 수정</button>
+        </div>
+        <span id="sleepElapsedText"></span>
+      </div>
+
+      <!-- 최근 수면 기록 내역 -->
+      <div class="mt-4 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-500">최근 수면 기록</span>
+          <span id="sleepTotalToday" class="text-xs font-bold text-violet-600"></span>
+        </div>
+        <ul id="sleepLogList" class="space-y-1.5 text-sm text-slate-700">
+          <li class="text-slate-400 text-xs py-1">아직 기록된 수면 내역이 없습니다.</li>
+        </ul>
+      </div>
+      </div>
+    </section>
+
+    <!-- 7. 식사 · 간식 · 약 기록 카드 -->
+    <section id="sec-meal" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-meal')" class="w-full flex items-center justify-between text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
+          <span>🍽️</span> 식사 · 간식 · 약 기록
+        </h2>
+        <div class="flex items-center gap-2">
+          <span id="lastMealBadge" class="text-xs font-bold text-slate-400">기록 없음</span>
+          <span id="sec-meal-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        </div>
+      </button>
+      <div id="sec-meal-body" class="hidden mt-3">
+
+      <input type="text" id="mealNoteInput" placeholder="메모 (선택: 예) 바나나, 해열제 5ml" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm mb-2 focus:outline-none focus:border-emerald-500" />
+      <div class="flex items-center gap-2 mb-2.5">
+        <label for="mealTimeInput" class="text-xs font-bold text-slate-500 shrink-0">⏰ 시간 지정 (선택)</label>
+        <input type="time" id="mealTimeInput" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-sm text-slate-700 focus:outline-none focus:border-emerald-500" />
+        <button type="button" onclick="document.getElementById('mealTimeInput').value=''" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg bg-slate-100">현재</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="recordMeal('식사', '🍚')" class="btn-press bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-400 text-emerald-950 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-black text-base transition">
+          <span class="text-xl">🍚</span> 식사
+        </button>
+        <button onclick="recordMeal('우유', '🍼')" class="btn-press bg-sky-50 hover:bg-sky-100 border-2 border-sky-400 text-sky-950 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-black text-base transition">
+          <span class="text-xl">🍼</span> 우유
+        </button>
+        <button onclick="recordMeal('간식·기타', '🍪')" class="btn-press bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 text-amber-950 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-black text-base transition">
+          <span class="text-xl">🍪</span> 간식·기타
+        </button>
+        <button onclick="recordMeal('약', '💊')" class="btn-press bg-rose-50 hover:bg-rose-100 border-2 border-rose-400 text-rose-950 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-black text-base transition">
+          <span class="text-xl">💊</span> 약
+        </button>
+        <button onclick="recordMeal('영양제', '🌿')" class="btn-press col-span-2 bg-teal-50 hover:bg-teal-100 border-2 border-teal-400 text-teal-950 rounded-xl py-3 px-3 flex items-center justify-center gap-2 font-black text-base transition">
+          <span class="text-xl">🌿</span> 영양제 (유산균)
+        </button>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-500">최근 식사·약 기록</span>
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+            <button type="button" id="mealViewTimeBtn" onclick="setMealViewMode('time')" class="px-2 py-0.5 rounded-md bg-white text-slate-800 shadow-xs transition">시간별</button>
+            <button type="button" id="mealViewCategoryBtn" onclick="setMealViewMode('category')" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-700 transition">항목별</button>
+          </div>
+        </div>
+        <ul id="mealLogList" class="space-y-1.5 text-sm text-slate-700">
+          <li class="text-slate-400 text-xs py-1">아직 기록된 내역이 없습니다.</li>
+        </ul>
+      </div>
+      </div>
+    </section>
+
+    <!-- 8. 주간 등·하원 & 부모님 방문 보드 -->
+    <section id="sec-schedule" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="toggleSection('sec-schedule')" class="flex-1 flex items-center justify-between text-left min-w-0">
+          <div>
+            <h2 id="weekBoardTitle" class="text-base font-extrabold text-slate-800">📅 주간 등·하원 & 방문 일정</h2>
+            <p class="text-xs text-slate-400">요일을 누르면 담당자와 방문 여부를 바꿀 수 있어요</p>
+          </div>
+          <span id="sec-schedule-chevron" class="text-slate-400 text-sm font-bold transition-transform ml-2">▸</span>
+        </button>
+        <button onclick="openCalendarModal()" class="btn-press bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs px-3 py-2 rounded-xl shrink-0">📆 월간 보기</button>
+      </div>
+
+      <div id="sec-schedule-body" class="hidden mt-3">
+        <div id="weekScheduleList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 모달 컨테이너 (js/ui/modals.js에서 마운트) -->
+  <div id="modals-root"></div>
+
+  <!-- 앱 진입점 -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

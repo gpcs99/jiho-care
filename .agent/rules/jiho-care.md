@@ -1,0 +1,28 @@
+# 지호 돌봄 보드 (`jiho-care`) 프로젝트 작업 지침
+
+## 1. 아키텍처 및 배포 제약
+- **빌드 도구 금지:** 이 프로젝트는 `npm`, Vite, Webpack 등 번들러 없이 **순수 정적 파일 + 브라우저 네이티브 ES Module**로 구성되며, 폴더 그대로 Netlify에 업로드해 배포한다.
+- **ES Module 규칙:** 모든 JS 파일 간 `import` 경로에는 반드시 상대 경로와 `.js` 확장자를 명시한다 (예: `import { saveState } from '../state.js';`).
+- **전역 이벤트 바인딩:** HTML(`index.html`, `js/ui/modals.js`, `js/ui/render.js`)에서 인라인 이벤트(`onclick="..."`, `onsubmit="..."`, `onchange="..."`)로 호출하는 함수는 반드시 `js/main.js`의 `Object.assign(window, { ... })`에 등록해야 한다.
+
+## 2. 효율적 파일 탐색 원칙
+- 수정 요청을 받으면 `index.html` 전체나 모든 JS 파일을 읽지 말고, `GUIDE.md`와 `docs/features.md`를 참고해 **해당 기능 모듈 파일만** 부분 조회하여 수정한다:
+  - 등·하원 / 외출 / 알림 로그 → `js/features/daycare.js`
+  - 수면 트래커 → `js/features/sleep.js`
+  - 식사·우유·간식·약·영양제 → `js/features/meal.js`
+  - 공지 & 준비물 체크리스트 → `js/features/checklist.js`
+  - 주간 보드 / 월간 달력 / 날짜별 기록 추가 → `js/features/schedule.js`
+  - 음성 입력 / 자동 분류 → `js/features/voice.js`
+  - 화면 렌더링 → `js/ui/render.js`
+  - 모달 HTML → `js/ui/modals.js`
+  - 상태 / Firebase 동기화 → `js/state.js`
+
+## 3. 도메인 불변 규칙
+- **시간 문자열 형식:** 앱 전체에서 `오전/오후 H:MM` 형식(`getTimeStr()`, `formatTime24ToKo()`)으로 통일한다.
+- **음성 키워드 판별 순서:** `js/features/voice.js`의 `handleVoiceTranscript()`에서 `식사` 키워드(`아침|점심|저녁`)가 포함되어 있으므로, **`유산균/영양제`, `우유`, `약`, `간식` 분기는 반드시 `식사` 분기보다 먼저** 검사해야 한다.
+- **로그 보관 한도:** `logs`, `sleepLogs`, `mealLogs`는 `MAX_LOGS`(300건)까지 저장하고, 메인 화면에는 `RECENT_DISPLAY_LIMIT`(10건)만 표시한다.
+- **상태 재계산:** 알림 로그(`logs`)를 수정·삭제·비우기할 때는 반드시 `recalcStatusFromLogs()`를 호출해 상단 현재 상태(`currentStatus`, `isAtDaycare`, `isOuting`)를 동기화한다.
+
+## 4. 변경 후 검증
+- JS 모듈을 추가하거나 수정한 뒤에는 로컬 정적 서버(예: `python -m http.server`)로 열어 브라우저 콘솔 에러(404, SyntaxError, 미등록 `window` 핸들러)가 없는지 확인한다.
+- 스키마나 기능 매핑이 변경되면 `docs/schema.md` 또는 `docs/features.md`를 함께 업데이트한다.
