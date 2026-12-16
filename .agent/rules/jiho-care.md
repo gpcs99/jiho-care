@@ -16,6 +16,9 @@
   - 화면 렌더링 → `js/ui/render.js`
   - 모달 HTML → `js/ui/modals.js`
   - 상태 / Firebase 동기화 → `js/state.js`
+  - 안드로이드 5x4 초대형 위젯 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`
+  - 안드로이드 앱 내 자동 업데이트 / CI → `android/app/src/main/java/com/jihocare/app/updater/`, `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml`
+  - 안드로이드 메인 / 설정 화면 → `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt`, `SettingsActivity.kt`, `res/layout/activity_settings.xml`
 
 ## 3. 도메인 불변 규칙
 - **시간 문자열 형식:** 앱 전체에서 `오전/오후 H:MM` 형식(`getTimeStr()`, `formatTime24ToKo()`)으로 통일한다.
@@ -25,4 +28,5 @@
 
 ## 4. 변경 후 검증
 - JS 모듈을 추가하거나 수정한 뒤에는 로컬 정적 서버(예: `python -m http.server`)로 열어 브라우저 콘솔 에러(404, SyntaxError, 미등록 `window` 핸들러)가 없는지 확인한다.
-- 스키마나 기능 매핑이 변경되면 `docs/schema.md` 또는 `docs/features.md`를 함께 업데이트한다.
+- 안드로이드 코드/레이아웃 수정 시 XML 문법 검증 및 `android/app/src/test/` 단위 테스트(GitHub Actions `gradle testDebugUnitTest assembleRelease`) 통과를 확인한다.
+- 스키마나 기능 매핑이 변경되면 `docs/schema.md`, `docs/features.md`, `GUIDE.md`를 함께 업데이트한다.

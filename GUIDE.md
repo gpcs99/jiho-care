@@ -15,9 +15,12 @@
 jiho-care/
 ├── .agent/rules/
 │   └── jiho-care.md           # AI 작업 시 자동 적용되는 프로젝트 규칙
+├── .github/workflows/
+│   └── build-android-apk.yml  # 안드로이드 테스트·고정 서명 APK 빌드·GitHub Release 자동 발행
+├── android/                   # 안드로이드 동반 앱 (5x4 초대형 큰글씨 위젯·아이알리미·자동 업데이트·WebView)
 ├── docs/
 │   ├── schema.md              # Firestore 데이터 스키마 및 appState 구조
-│   └── features.md            # 기능별 모듈 매핑 및 음성/시간 도메인 규칙
+│   └── features.md            # 웹·안드로이드 기능별 모듈 매핑 및 도메인 규칙
 ├── css/
 │   └── styles.css             # 공통 스타일
 ├── js/
@@ -51,5 +54,12 @@ jiho-care/
 - 키가 등록되면 최대 60초 녹음 후 `gemini-3.5-flash-lite` 모델로 복합 지시를 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
 
 ## 5. 안드로이드 동반 앱 (`android/`)
-- **주요 기능:** 4x2 홈 화면 위젯(수면/식사/간식·우유 2단 1탭/영양제 + 실시간 경과시간·오늘 요약), 아이알리미 등·하원 알림 자동 감지, 가족 실시간 푸시 알림, 기존 웹페이지 WebView 내장
-- **APK 빌드:** `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 `jiho-care-android-apk` 아티팩트에서 바로 설치 가능한 APK를 내려받을 수 있습니다.
+- **주요 기능:**
+  - **5x4 초대형 큰글씨 홈 화면 위젯:** 어르신도 한눈에 볼 수 있는 3단 초대형 버튼(1단: 수면·식사 / 2단: 간식·우유 / 3단: 영양제 전체 폭 배너) + 자동 크기 조절 글씨·아이콘 + 실시간 수면 경과 타이머·오늘 요약(가로·세로 크기 조절 지원)
+  - **아이알리미 자동 감지 & 가족 푸시 알림:** 어린이집 등·하원 알림 자동 기록 및 가족 간 실시간 알림
+  - **앱 내 자동 업데이트 (In-App Updater):** 앱 실행 시 GitHub Releases 최신 `version.json` 자동 조회 → 새 버전 팝업 → `[지금 업데이트]` 1탭 다운로드 및 설치(`FileProvider`). 설정 화면 하단에서 현재 버전 확인 및 **`🔄 최신 버전 확인`** 수동 실행 가능
+  - **웹 보드 내장:** 기존 웹 UI를 APK 내부 assets에 번들링해 `WebView`로 바로 표시
+- **APK 자동 빌드 & 릴리즈:**
+  - `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 단위 테스트 실행 후 `versionCode`(`100 + GITHUB_RUN_NUMBER`)·`versionName`(`1.0.${GITHUB_RUN_NUMBER}`)이 자동 증가된 APK를 빌드해 **GitHub Releases (latest)**에 `jiho-care-android.apk`와 `version.json`을 자동 업로드합니다.
+  - **고정 서명 키 Secrets (필수):** 기존 앱 위에 덮어쓰기 자동 업데이트가 동작하려면 저장소 `Settings → Secrets and variables → Actions`에 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` 4개가 등록되어 있어야 합니다(저장소는 Public 유지).
+  - **최초 1회 설치 안내:** Releases 페이지에서 `jiho-care-android.apk`만 내려받아 설치하고(`version.json`은 앱 내부 자동 조회용), 앱 설정에서 **④ 앱 자동 업데이트 설치 권한(`알 수 없는 앱 설치`)**을 허용해 두면 이후부터 앱 내에서 원탭 자동 업데이트됩니다.

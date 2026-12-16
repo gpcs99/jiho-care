@@ -1,6 +1,6 @@
 # 기능별 모듈 매핑 및 도메인 규칙
 
-## 1. 기능 ↔ 파일 매핑
+## 1. 웹 기능 ↔ 파일 매핑
 
 | 기능 영역 | 담당 파일 | 주요 함수 / 역할 |
 |---|---|---|
@@ -18,7 +18,19 @@
 | 모달 마크업 | `js/ui/modals.js` | 7개 모달 HTML을 `#modals-root`에 마운트 (`mountModals()`) |
 | 아코디언 & 이동 | `js/ui/accordion.js` | `setSectionOpen()`, `toggleSection()`, `jumpToSection()` |
 
-## 2. 핵심 도메인 규칙
+## 2. 안드로이드 앱 모듈 매핑 (`android/`)
+
+| 기능 영역 | 담당 파일 | 주요 클래스 / 역할 |
+|---|---|---|
+| 메인 화면 (WebView) | `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt` | 내장 웹 보드 로드, 역할 동기화, 앱 실행 시 자동 업데이트 확인 |
+| 설정 화면 & 권한 | `android/app/src/main/java/com/jihocare/app/ui/SettingsActivity.kt`, `res/layout/activity_settings.xml` | 역할 선택, 4종 권한 체크리스트(알림·아이알리미·배터리·자동 업데이트 설치), 현재 버전 표시 및 수동 업데이트 확인 |
+| 5x4 초대형 큰글씨 위젯 | `android/app/src/main/java/com/jihocare/app/widget/JihoWidgetProvider.kt`, `WidgetActionReceiver.kt`, `res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml` | 3단 초대형 카드(1단 수면·식사 / 2단 간식·우유 / 3단 영양제 전체 폭 배너) 원탭 기록, 자동 크기 조절(`autoSizeTextType`), 실시간 수면 타이머, 오늘 요약 |
+| 앱 내 자동 업데이트 | `android/app/src/main/java/com/jihocare/app/updater/AppUpdateParser.kt`, `AppUpdateManager.kt`, `UpdateUiController.kt`, `res/xml/file_paths.xml` | GitHub Releases `version.json` 조회·파싱, APK 스트리밍 다운로드(진행률), `FileProvider` 설치 실행 및 건너뛴 버전 관리 |
+| 데이터 & 동기화 | `android/app/src/main/java/com/jihocare/app/data/CarePrefs.kt`, `FirestoreRepository.kt`, `CareModels.kt`, `TimeUtils.kt`, `sync/CareSyncService.kt`, `sync/WidgetRefreshWorker.kt` | SharedPreferences, Firestore 실시간 동기화, 가족 알림, 주기적 위젯 갱신 |
+| 아이알리미 자동 감지 | `android/app/src/main/java/com/jihocare/app/ialimi/IalimiNotificationParser.kt`, `IalimiNotificationListener.kt` | 어린이집 알림 파싱 및 중복 방지 등·하원 자동 기록 |
+| 빌드 & 자동 릴리즈 | `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml` | `BuildConfig`·고정 키스토어 서명, `versionCode` 자동 증가(`100 + run_number`), 단위 테스트, GitHub Release 자동 발행 |
+
+## 3. 핵심 도메인 규칙
 
 ### 음성 입력 자동 분류 순서 (`js/features/voice.js`)
 1. **요일 일정 (`월~일요일`)**: `연장`, `휴가`, `휴원`, `방문` 키워드 감지 시 해당 요일 일정 체크 및 메모 추가
@@ -37,3 +49,8 @@
 ### 시간 형식 규칙
 - 저장 및 화면 표시 문자열은 `오전/오후 H:MM` 형식으로 통일 (`getTimeStr()`, `formatTime24ToKo()`).
 - `<input type="time">` 연동 시에는 `parseKoTimeTo24()` / `toTimeInputValue()`를 통해 `HH:MM` 24시간 형식으로 변환합니다.
+
+### 안드로이드 앱 자동 업데이트 규칙
+- 최신 버전 정보는 `https://github.com/gpcs99/jiho-care/releases/latest/download/version.json`에서 조회하며 `remote.versionCode > BuildConfig.VERSION_CODE`일 때만 업데이트 팝업을 표시합니다.
+- 덮어쓰기 업데이트를 위해 GitHub Actions는 고정 서명 키 Secrets(`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`)로 `assembleRelease`를 서명합니다.
+- 위젯 레이아웃 수정 시 어르신 가독성을 위해 3단 초대형 배치(2+2+1 전체 폭 영양제 배너), `autoSizeTextType="uniform"`(라벨·아이콘 최대 `40sp`, 보조 텍스트 최대 `28sp`, 헤더 최대 `36sp`), `includeFontPadding="false"`를 유지합니다.

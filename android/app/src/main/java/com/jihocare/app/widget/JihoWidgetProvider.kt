@@ -63,7 +63,7 @@ class JihoWidgetProvider : AppWidgetProvider() {
             when {
                 summary.isSleeping -> {
                     headerBgRes = R.drawable.bg_widget_header_sleep
-                    views.setTextViewText(R.id.tvStatusMain, "🌙 수면 중")
+                    views.setTextViewText(R.id.tvStatusMain, "🌙 수면")
                     val startMs = summary.sleepStartTime
                     if (startMs != null && startMs > 0L) {
                         val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
@@ -73,63 +73,44 @@ class JihoWidgetProvider : AppWidgetProvider() {
                     } else {
                         views.setViewVisibility(R.id.chronometerSleep, View.GONE)
                     }
-                    val startCompact = if (summary.sleepStartStr.isNotBlank()) {
-                        "(${TimeUtils.toCompact24Hour(summary.sleepStartStr)}~)"
-                    } else {
-                        ""
-                    }
-                    views.setTextViewText(R.id.tvStatusTime, startCompact)
                 }
                 summary.isOuting -> {
                     headerBgRes = R.drawable.bg_widget_header_outing
                     val memo = if (summary.outingMemo.isNotBlank()) " (${summary.outingMemo})" else ""
-                    views.setTextViewText(R.id.tvStatusMain, "🚶‍♂️ 외출 중$memo")
+                    val timeHint = summary.latestActionTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}~" } ?: ""
+                    views.setTextViewText(R.id.tvStatusMain, "🚶 외출$memo$timeHint")
                     views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
                     views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                    val timeHint = summary.latestActionTimeStr?.let { "${TimeUtils.toCompact24Hour(it)}~" } ?: ""
-                    views.setTextViewText(R.id.tvStatusTime, timeHint)
                 }
                 summary.isAtDaycare -> {
                     headerBgRes = R.drawable.bg_widget_header_daycare
-                    views.setTextViewText(R.id.tvStatusMain, "🏫 어린이집 등원 중")
+                    val timeHint = summary.latestDaycareTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}~" } ?: ""
+                    views.setTextViewText(R.id.tvStatusMain, "🏫 어린이집$timeHint")
                     views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
                     views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                    val timeHint = summary.latestDaycareTimeStr?.let { "${TimeUtils.toCompact24Hour(it)}~" } ?: ""
-                    views.setTextViewText(R.id.tvStatusTime, timeHint)
                 }
                 summary.hasReturnedHomeToday -> {
                     headerBgRes = R.drawable.bg_widget_header_home
-                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 (하원 완료)")
+                    val timeHint = summary.latestDaycareTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}" } ?: ""
+                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 · 하원$timeHint")
                     views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
                     views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                    val timeHint = summary.latestDaycareTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: ""
-                    views.setTextViewText(R.id.tvStatusTime, timeHint)
                 }
                 else -> {
                     headerBgRes = R.drawable.bg_widget_header_home
-                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 · 오늘 기록 대기")
+                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 · 기록 대기")
                     views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
                     views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                    views.setTextViewText(R.id.tvStatusTime, "")
                 }
             }
             views.setInt(R.id.widgetHeader, "setBackgroundResource", headerBgRes)
 
-            // 2. Today Summary Bar + Supplement Chip
+            // 2. Today Summary Bar (Full width; supplement status is shown on the full-width bottom banner)
             val sleepDurText = TimeUtils.formatDurationCompact(summary.totalSleepMs)
             views.setTextViewText(
                 R.id.tvTodaySummary,
                 "🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 💤 $sleepDurText"
             )
-            if (summary.supplementDone) {
-                views.setTextViewText(R.id.tvSupplementChip, "✅ 영양제")
-                views.setTextColor(R.id.tvSupplementChip, Color.parseColor("#065F46"))
-                views.setInt(R.id.tvSupplementChip, "setBackgroundResource", R.drawable.bg_chip_done)
-            } else {
-                views.setTextViewText(R.id.tvSupplementChip, "🌿 미복용")
-                views.setTextColor(R.id.tvSupplementChip, Color.parseColor("#92400E"))
-                views.setInt(R.id.tvSupplementChip, "setBackgroundResource", R.drawable.bg_chip_pending)
-            }
 
             // 3. Column 1: Sleep / Wake Button
             if (summary.isSleeping) {
