@@ -65,58 +65,11 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Main WebView Container -->
-    <FrameLayout
+    <!-- Bundled Jiho-Care Board WebView -->
+    <WebView
+        android:id="@+id/webView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <WebView
-            android:id="@+id/webView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-        <!-- Friendly setup view shown until Netlify URL is entered -->
-        <LinearLayout
-            android:id="@+id/emptyUrlCard"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#F8FAFC"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="28dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="👶 지호케어 시작하기"
-                android:textColor="@color/slate_900"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:lineSpacingExtra="4dp"
-                android:text="홈 화면 위젯과 아이알리미 자동 감지는 바로 사용할 수 있어요!\n\n기존 지호케어 웹페이지(Netlify 주소)를 설정 화면에 입력하면 여기서 전체 보드·달력·체크리스트도 바로 열립니다."
-                android:textColor="@color/slate_700"
-                android:textSize="14sp" />
-
-            <Button
-                android:id="@+id/btnGoSettingsFromEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:backgroundTint="@color/indigo_600"
-                android:padding="14dp"
-                android:text="⚙️ 역할 · 권한 · 웹 주소 설정하기"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </FrameLayout>
+        android:layout_weight="1" />
 
 </LinearLayout>

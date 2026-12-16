@@ -6,18 +6,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
 import com.jihocare.app.R
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
@@ -31,14 +32,24 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: CarePrefs
     private lateinit var webView: WebView
-    private lateinit var emptyUrlCard: LinearLayout
     private lateinit var tvRoleBadge: TextView
+    private lateinit var assetLoader: WebViewAssetLoader
 
     private var lastLoadedUrl: String = ""
+    private var pendingWebPermissionRequest: PermissionRequest? = null
 
     private val requestNotiPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             CareSyncService.startSafely(this)
+        }
+
+    private val requestAudioPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val req = pendingWebPermissionRequest
+            pendingWebPermissionRequest = null
+            if (req != null) {
+                if (granted) req.grant(req.resources) else req.deny()
+            }
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -48,13 +59,13 @@ class MainActivity : AppCompatActivity() {
 
         prefs = CarePrefs(this)
         webView = findViewById(R.id.webView)
-        emptyUrlCard = findViewById(R.id.emptyUrlCard)
         tvRoleBadge = findViewById(R.id.tvRoleBadge)
 
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         findViewById<Button>(R.id.btnOpenSettings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnGoSettingsFromEmpty).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         findViewById<Button>(R.id.btnReloadWeb).setOnClickListener {
@@ -68,6 +79,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val safeRole = prefs.myRole.replace("'", "")
@@ -80,13 +98,24 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest?) {
-                request?.grant(request.resources)
+                if (request == null) return
+                val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (wantsAudio && ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.RECORD_AUDIO
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingWebPermissionRequest = request
+                    requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    request.grant(request.resources)
+                }
             }
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.visibility == View.VISIBLE && webView.canGoBack()) {
+                if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     finish()
@@ -100,7 +129,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         tvRoleBadge.text = prefs.myRole
-        loadConfiguredWebUrl()
+        loadBoardUrl()
         CareSyncService.startSafely(this)
         syncWidgetNow()
     }
@@ -119,27 +148,16 @@ class MainActivity : AppCompatActivity() {
         CareSyncService.startSafely(this)
     }
 
-    private fun loadConfiguredWebUrl() {
-        val url = prefs.webUrl
-        if (url.isBlank()) {
-            webView.visibility = View.GONE
-            emptyUrlCard.visibility = View.VISIBLE
-            lastLoadedUrl = ""
-            return
-        }
-
-        emptyUrlCard.visibility = View.GONE
-        webView.visibility = View.VISIBLE
-        if (url != lastLoadedUrl) {
-            lastLoadedUrl = url
-            webView.loadUrl(url)
+    private fun loadBoardUrl() {
+        val targetUrl = prefs.webUrl.ifBlank { BUNDLED_BOARD_URL }
+        if (targetUrl != lastLoadedUrl) {
+            lastLoadedUrl = targetUrl
+            webView.loadUrl(targetUrl)
         }
     }
 
     private fun refreshAll() {
-        if (prefs.webUrl.isNotBlank()) {
-            webView.reload()
-        }
+        webView.reload()
         syncWidgetNow()
     }
 
@@ -153,5 +171,9 @@ class MainActivity : AppCompatActivity() {
                 JihoWidgetProvider.updateAllWidgets(applicationContext)
             }
         }
+    }
+
+    companion object {
+        const val BUNDLED_BOARD_URL = "https://appassets.androidplatform.net/assets/web/index.html"
     }
 }

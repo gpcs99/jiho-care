@@ -40,6 +40,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
@@ -50,4 +51,16 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
 
     testImplementation("junit:junit:4.13.2")
+}
+
+val syncWebAssets by tasks.registering(Sync::class) {
+    val repoRoot = rootProject.projectDir.parentFile
+    from(repoRoot) {
+        include("index.html", "css/**", "js/**")
+    }
+    into(file("src/main/assets/web"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(syncWebAssets)
 }

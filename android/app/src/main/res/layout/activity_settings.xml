@@ -279,12 +279,12 @@
                     android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- 5. Existing Web URL -->
+            <!-- 5. Optional External Web URL Override -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="5. 지호케어 웹페이지 주소 (Netlify URL)"
+                android:text="5. 외부 웹 주소 (선택 · 기본은 앱 내장 보드)"
                 android:textColor="@color/slate_900"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -297,11 +297,19 @@
                 android:orientation="vertical"
                 android:padding="12dp">
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="비워두면 앱에 내장된 지호케어 보드를 바로 사용합니다 (Netlify 불필요)."
+                    android:textColor="@color/slate_500"
+                    android:textSize="12sp" />
+
                 <EditText
                     android:id="@+id/etWebUrl"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="https://your-site.netlify.app"
+                    android:layout_marginTop="4dp"
+                    android:hint="비워두기 (권장)"
                     android:inputType="textUri"
                     android:textSize="14sp" />
             </LinearLayout>
