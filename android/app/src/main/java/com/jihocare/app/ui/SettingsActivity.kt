@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioButton
@@ -19,6 +20,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.jihocare.app.BuildConfig
 import com.jihocare.app.R
@@ -66,7 +71,13 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_settings)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = true
+        }
+        applySystemBarInsets()
         prefs = CarePrefs(this)
         updateUiController = UpdateUiController(this, prefs)
 
@@ -122,6 +133,30 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         updateUiController.destroy()
         super.onDestroy()
+    }
+
+    private fun applySystemBarInsets() {
+        val rootSettings = findViewById<View>(R.id.rootSettings)
+        val topSettingsBar = findViewById<View>(R.id.topSettingsBar)
+        val scrollSettings = findViewById<View>(R.id.scrollSettings)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootSettings) { _, windowInsets ->
+            val topInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val bottomInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()
+            )
+            val sideInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+
+            topSettingsBar.setPadding(sideInsets.left, topInsets.top, sideInsets.right, 0)
+            scrollSettings.setPadding(sideInsets.left, 0, sideInsets.right, bottomInsets.bottom)
+
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(rootSettings)
     }
 
     private fun loadCurrentPrefs() {

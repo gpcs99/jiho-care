@@ -66,5 +66,18 @@ class TimeUtilsAndSummaryTest {
         assertEquals("오후 7:30", summary.lastSupplementTimeStr)
         assertEquals(80 * 60_000L, summary.totalSleepMs)
         assertEquals("오후 2:30", summary.lastWakeStr)
+        assertEquals(
+            "🍚 1회 · 🍼 1회 · 🍪 1회 · 💤 1시간 20분",
+            CareSummaryCalculator.formatTodaySummaryLine(summary)
+        )
+    }
+
+    @Test
+    fun formatsEmptyTodaySummaryLineInMealMilkSnackSleepOrder() {
+        val emptySummary = CareSummaryCalculator.summarize(CareBoardState(), "2026-12-16")
+        assertEquals(
+            "🍚 0회 · 🍼 0회 · 🍪 0회 · 💤 0분",
+            CareSummaryCalculator.formatTodaySummaryLine(emptySummary)
+        )
     }
 }

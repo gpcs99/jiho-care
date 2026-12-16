@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -18,6 +20,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.jihocare.app.R
 import com.jihocare.app.data.CarePrefs
@@ -57,12 +63,18 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = true
+        }
 
         prefs = CarePrefs(this)
         updateUiController = UpdateUiController(this, prefs)
         webView = findViewById(R.id.webView)
         tvRoleBadge = findViewById(R.id.tvRoleBadge)
+        applySystemBarInsets()
 
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -142,6 +154,36 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         updateUiController.destroy()
         super.onDestroy()
+    }
+
+    private fun applySystemBarInsets() {
+        val rootMain = findViewById<View>(R.id.rootMain)
+        val topAppBar = findViewById<View>(R.id.topAppBar)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootMain) { _, windowInsets ->
+            val topInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val bottomInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()
+            )
+            val sideInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+
+            topAppBar.setPadding(sideInsets.left, topInsets.top, sideInsets.right, 0)
+            rootMain.setPadding(0, 0, 0, bottomInsets.bottom)
+
+            val lp = webView.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null && (lp.leftMargin != sideInsets.left || lp.rightMargin != sideInsets.right)) {
+                lp.leftMargin = sideInsets.left
+                lp.rightMargin = sideInsets.right
+                webView.layoutParams = lp
+            }
+
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(rootMain)
     }
 
     private fun ensureNotificationPermissionAndStartSync() {

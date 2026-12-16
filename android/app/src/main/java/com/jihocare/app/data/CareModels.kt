@@ -135,6 +135,11 @@ object CareSummaryCalculator {
             latestActionTimeStr = todayLogs.firstOrNull()?.time
         )
     }
+
+    fun formatTodaySummaryLine(summary: TodaySummary): String {
+        val sleepDurText = TimeUtils.formatDurationCompact(summary.totalSleepMs)
+        return "🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 🍪 ${summary.snackCount}회 · 💤 $sleepDurText"
+    }
 }
 
 sealed class DaycareDecision {

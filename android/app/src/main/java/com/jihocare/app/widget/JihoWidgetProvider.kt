@@ -106,10 +106,9 @@ class JihoWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widgetHeader, "setBackgroundResource", headerBgRes)
 
             // 2. Today Summary Bar (Full width; supplement status is shown on the full-width bottom banner)
-            val sleepDurText = TimeUtils.formatDurationCompact(summary.totalSleepMs)
             views.setTextViewText(
                 R.id.tvTodaySummary,
-                "🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 💤 $sleepDurText"
+                CareSummaryCalculator.formatTodaySummaryLine(summary)
             )
 
             // 3. Column 1: Sleep / Wake Button

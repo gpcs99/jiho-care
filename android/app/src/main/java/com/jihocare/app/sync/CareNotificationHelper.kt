@@ -16,7 +16,6 @@ import com.jihocare.app.R
 import com.jihocare.app.data.CareBoardState
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.CareSummaryCalculator
-import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.ui.MainActivity
 import kotlin.math.abs
 
@@ -68,7 +67,7 @@ object CareNotificationHelper {
             else -> "🏠 집 · 오늘 기록 대기 중"
         }
         val supText = if (summary.supplementDone) "영양제 완료" else "영양제 미복용"
-        val subLine = "🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 💤 ${TimeUtils.formatDurationCompact(summary.totalSleepMs)} · $supText"
+        val subLine = "${CareSummaryCalculator.formatTodaySummaryLine(summary)} · $supText"
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
