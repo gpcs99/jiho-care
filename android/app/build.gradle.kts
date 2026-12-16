@@ -3,6 +3,22 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciVersionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
+val ciVersionName = (project.findProperty("versionName") as? String)
+    ?.takeIf { it.isNotBlank() }
+    ?: "1.0.$ciVersionCode"
+
+val keystoreFile = file(
+    System.getenv("SIGNING_KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "release-keystore.jks"
+)
+val keystoreStorePassword = System.getenv("SIGNING_STORE_PASSWORD").orEmpty()
+val keystoreKeyAlias = System.getenv("SIGNING_KEY_ALIAS").orEmpty()
+val keystoreKeyPassword = System.getenv("SIGNING_KEY_PASSWORD").orEmpty()
+val hasFixedSigning = keystoreFile.exists() &&
+    keystoreStorePassword.isNotBlank() &&
+    keystoreKeyAlias.isNotBlank() &&
+    keystoreKeyPassword.isNotBlank()
+
 android {
     namespace = "com.jihocare.app"
     compileSdk = 35
@@ -11,19 +27,44 @@ android {
         applicationId = "com.jihocare.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (hasFixedSigning) {
+            create("fixed") {
+                storeFile = keystoreFile
+                storePassword = keystoreStorePassword
+                keyAlias = keystoreKeyAlias
+                keyPassword = keystoreKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasFixedSigning) {
+                signingConfig = signingConfigs.getByName("fixed")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = if (hasFixedSigning) {
+                signingConfigs.getByName("fixed")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -51,6 +92,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 val syncWebAssets by tasks.registering(Sync::class) {

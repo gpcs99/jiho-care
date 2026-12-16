@@ -5,3 +5,5 @@ app/src/main/assets/web/
 local.properties
 .idea/
 *.iml
+*.jks
+*.keystore

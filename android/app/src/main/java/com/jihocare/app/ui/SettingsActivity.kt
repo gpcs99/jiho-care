@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.jihocare.app.BuildConfig
 import com.jihocare.app.R
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
@@ -27,6 +28,8 @@ import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.ialimi.IalimiNotificationListener
 import com.jihocare.app.ialimi.IalimiNotificationParser
 import com.jihocare.app.sync.CareSyncService
+import com.jihocare.app.updater.AppUpdateManager
+import com.jihocare.app.updater.UpdateUiController
 import com.jihocare.app.widget.JihoWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +39,7 @@ import kotlinx.coroutines.withContext
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: CarePrefs
+    private lateinit var updateUiController: UpdateUiController
 
     private lateinit var rgRole: RadioGroup
     private lateinit var tvPermPostNoti: TextView
@@ -44,12 +48,16 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnPermNotiListener: Button
     private lateinit var tvPermBattery: TextView
     private lateinit var btnPermBattery: Button
+    private lateinit var tvPermInstallPackages: TextView
+    private lateinit var btnPermInstallPackages: Button
 
     private lateinit var switchIalimi: MaterialSwitch
     private lateinit var etChildName: EditText
     private lateinit var etDebounceMin: EditText
     private lateinit var switchFamilyNoti: MaterialSwitch
     private lateinit var etWebUrl: EditText
+    private lateinit var tvAppVersion: TextView
+    private lateinit var btnCheckUpdate: Button
 
     private val requestNotiPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -60,6 +68,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         prefs = CarePrefs(this)
+        updateUiController = UpdateUiController(this, prefs)
 
         rgRole = findViewById(R.id.rgRole)
         tvPermPostNoti = findViewById(R.id.tvPermPostNoti)
@@ -68,12 +77,18 @@ class SettingsActivity : AppCompatActivity() {
         btnPermNotiListener = findViewById(R.id.btnPermNotiListener)
         tvPermBattery = findViewById(R.id.tvPermBattery)
         btnPermBattery = findViewById(R.id.btnPermBattery)
+        tvPermInstallPackages = findViewById(R.id.tvPermInstallPackages)
+        btnPermInstallPackages = findViewById(R.id.btnPermInstallPackages)
 
         switchIalimi = findViewById(R.id.switchIalimi)
         etChildName = findViewById(R.id.etChildName)
         etDebounceMin = findViewById(R.id.etDebounceMin)
         switchFamilyNoti = findViewById(R.id.switchFamilyNoti)
         etWebUrl = findViewById(R.id.etWebUrl)
+        tvAppVersion = findViewById(R.id.tvAppVersion)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+
+        tvAppVersion.text = "현재 버전: v${BuildConfig.VERSION_NAME} (빌드 ${BuildConfig.VERSION_CODE})"
 
         findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
 
@@ -87,11 +102,26 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnSaveSettings).setOnClickListener {
             savePrefsAndSync()
         }
+
+        btnCheckUpdate.setOnClickListener {
+            btnCheckUpdate.isEnabled = false
+            btnCheckUpdate.text = "최신 버전 확인 중..."
+            updateUiController.checkForUpdateManually {
+                btnCheckUpdate.isEnabled = true
+                btnCheckUpdate.text = "🔄 최신 버전 확인"
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshPermissionStates()
+        updateUiController.resumePendingInstallIfReady()
+    }
+
+    override fun onDestroy() {
+        updateUiController.destroy()
+        super.onDestroy()
     }
 
     private fun loadCurrentPrefs() {
@@ -133,6 +163,10 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
         }
+
+        btnPermInstallPackages.setOnClickListener {
+            AppUpdateManager.openUnknownSourcesSettings(this)
+        }
     }
 
     private fun refreshPermissionStates() {
@@ -154,6 +188,14 @@ class SettingsActivity : AppCompatActivity() {
         val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
         tvPermBattery.text = if (batteryOk) "✅ ③ 백그라운드 유지 (허용됨)" else "⚠️ ③ 백그라운드 유지 (권장)"
         btnPermBattery.isEnabled = !batteryOk
+
+        val installOk = AppUpdateManager.canRequestPackageInstalls(this)
+        tvPermInstallPackages.text = if (installOk) {
+            "✅ ④ 앱 자동 업데이트 설치 권한 (허용됨)"
+        } else {
+            "⚠️ ④ 앱 자동 업데이트 설치 권한 (알 수 없는 앱 설치)"
+        }
+        btnPermInstallPackages.isEnabled = !installOk
     }
 
     private fun isNotificationListenerEnabled(): Boolean {

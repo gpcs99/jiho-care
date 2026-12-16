@@ -11,6 +11,9 @@ on:
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,16 +33,105 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run Android Unit Tests & Build Debug APK
-        working-directory: android
-        run: gradle testDebugUnitTest assembleDebug --stacktrace
+      - name: Compute version metadata
+        id: version
+        run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          TAG_NAME="v${VERSION_NAME}"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Building ${TAG_NAME} (versionCode=${VERSION_CODE})"
 
-      - name: Rename APK for easy download
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/jiho-care-android.apk
+      - name: Restore fixed signing keystore
+        id: signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ] && [ -n "$SIGNING_STORE_PASSWORD" ] && [ -n "$SIGNING_KEY_ALIAS" ] && [ -n "$SIGNING_KEY_PASSWORD" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/release-keystore.jks
+            echo "using_fixed_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Fixed signing keystore restored."
+          else
+            echo "using_fixed_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Fixed signing secrets are not fully configured. Falling back to ephemeral debug keystore — in-app updates will fail with signature mismatch until SIGNING_* secrets are set."
+          fi
+
+      - name: Run Android Unit Tests & Build Release APK
+        working-directory: android
+        env:
+          SIGNING_KEYSTORE_PATH: release-keystore.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          gradle testDebugUnitTest assembleRelease \
+            -PversionCode=${{ steps.version.outputs.version_code }} \
+            -PversionName=${{ steps.version.outputs.version_name }} \
+            --stacktrace
+
+      - name: Prepare release APK and version.json
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          TAG_NAME: ${{ steps.version.outputs.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/jiho-care-android.apk
+          COMMIT_NOTE=$(git log -1 --pretty=%s)
+          python3 - "$COMMIT_NOTE" <<'PY'
+          import json
+          import os
+          import sys
+
+          version_code = int(os.environ["VERSION_CODE"])
+          version_name = os.environ["VERSION_NAME"]
+          tag_name = os.environ["TAG_NAME"]
+          repo = os.environ["REPO"]
+          notes = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+
+          payload = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag_name}/jiho-care-android.apk",
+              "notes": notes or f"지호케어 v{version_name} 업데이트",
+          }
+
+          with open("release-assets/version.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          cat release-assets/version.json
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: jiho-care-android-apk
-          path: android/app/build/outputs/apk/debug/jiho-care-android.apk
+          path: |
+            release-assets/jiho-care-android.apk
+            release-assets/version.json
           retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: 지호케어 v${{ steps.version.outputs.version_name }}
+          body: |
+            지호케어 안드로이드 앱 자동 빌드 릴리즈입니다.
+
+            - 버전: `v${{ steps.version.outputs.version_name }}` (versionCode `${{ steps.version.outputs.version_code }}`)
+            - 고정 서명 키 적용: `${{ steps.signing.outputs.using_fixed_keystore }}`
+          files: |
+            release-assets/jiho-care-android.apk
+            release-assets/version.json
+          make_latest: true
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f android/app/release-keystore.jks

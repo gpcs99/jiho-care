@@ -23,6 +23,7 @@ import com.jihocare.app.R
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
 import com.jihocare.app.sync.CareSyncService
+import com.jihocare.app.updater.UpdateUiController
 import com.jihocare.app.widget.JihoWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: CarePrefs
+    private lateinit var updateUiController: UpdateUiController
     private lateinit var webView: WebView
     private lateinit var tvRoleBadge: TextView
     private lateinit var assetLoader: WebViewAssetLoader
@@ -58,6 +60,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         prefs = CarePrefs(this)
+        updateUiController = UpdateUiController(this, prefs)
         webView = findViewById(R.id.webView)
         tvRoleBadge = findViewById(R.id.tvRoleBadge)
 
@@ -124,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         ensureNotificationPermissionAndStartSync()
+        updateUiController.checkForUpdateSilently()
     }
 
     override fun onResume() {
@@ -132,6 +136,12 @@ class MainActivity : AppCompatActivity() {
         loadBoardUrl()
         CareSyncService.startSafely(this)
         syncWidgetNow()
+        updateUiController.resumePendingInstallIfReady()
+    }
+
+    override fun onDestroy() {
+        updateUiController.destroy()
+        super.onDestroy()
     }
 
     private fun ensureNotificationPermissionAndStartSync() {

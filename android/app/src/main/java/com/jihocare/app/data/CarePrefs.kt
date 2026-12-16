@@ -36,6 +36,10 @@ class CarePrefs(context: Context) {
         get() = prefs.getLong(KEY_LAST_NOTIFIED_EVENT_ID, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_NOTIFIED_EVENT_ID, value).apply()
 
+    var skippedUpdateVersionCode: Int
+        get() = prefs.getInt(KEY_SKIPPED_UPDATE_VERSION_CODE, 0)
+        set(value) = prefs.edit().putInt(KEY_SKIPPED_UPDATE_VERSION_CODE, value).apply()
+
     fun isWidgetActionDebounced(actionKey: String, windowMs: Long = 4_000L): Boolean {
         val lastKey = prefs.getString(KEY_LAST_WIDGET_ACTION, "")
         val lastAt = prefs.getLong(KEY_LAST_WIDGET_ACTION_AT, 0L)
@@ -202,5 +206,6 @@ class CarePrefs(context: Context) {
         private const val KEY_LAST_WIDGET_ACTION = "last_widget_action"
         private const val KEY_LAST_WIDGET_ACTION_AT = "last_widget_action_at"
         private const val KEY_CACHED_STATE = "cached_board_state"
+        private const val KEY_SKIPPED_UPDATE_VERSION_CODE = "skipped_update_version_code"
     }
 }
