@@ -119,10 +119,10 @@ class JihoWidgetProvider : AppWidgetProvider() {
             val sleepDurText = TimeUtils.formatDurationCompact(summary.totalSleepMs)
             views.setTextViewText(
                 R.id.tvTodaySummary,
-                "오늘 🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 💤 $sleepDurText"
+                "🍚 ${summary.mealCount}회 · 🍼 ${summary.milkCount}회 · 💤 $sleepDurText"
             )
             if (summary.supplementDone) {
-                views.setTextViewText(R.id.tvSupplementChip, "✅ 영양제 완료")
+                views.setTextViewText(R.id.tvSupplementChip, "✅ 영양제")
                 views.setTextColor(R.id.tvSupplementChip, Color.parseColor("#065F46"))
                 views.setInt(R.id.tvSupplementChip, "setBackgroundResource", R.drawable.bg_chip_done)
             } else {
@@ -156,10 +156,10 @@ class JihoWidgetProvider : AppWidgetProvider() {
             val mealSub = summary.lastMealTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
             views.setTextViewText(R.id.tvMealSub, mealSub)
 
-            // 5. Column 3: Top = Snack, Bottom = Milk (Method A)
-            val snackSub = summary.lastSnackTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "-"
+            // 5. Row 2: Snack & Milk Buttons
+            val snackSub = summary.lastSnackTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
             views.setTextViewText(R.id.tvSnackSub, snackSub)
-            val milkSub = summary.lastMilkTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "-"
+            val milkSub = summary.lastMilkTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
             views.setTextViewText(R.id.tvMilkSub, milkSub)
 
             // 6. Column 4: Supplement Button (Highlights pending, green check when done)
