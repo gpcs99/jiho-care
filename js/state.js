@@ -55,7 +55,10 @@ export let appState = {
   currentStatusSub: '아래 버튼을 누르면 가족 모두에게 바로 표시됩니다.',
   logs: [],
   checklist: DEFAULT_CHECKLIST.map(item => ({ ...item })),
-  schedules: {}
+  schedules: {},
+  lastEvent: null,
+  lastIalimiEventKey: '',
+  lastIalimiAt: 0
 };
 
 weekDates.forEach((w) => {
@@ -69,6 +72,19 @@ let onStateUpdated = () => {};
 
 export function getCurrentRole() {
   return currentRole;
+}
+
+export function emitCareEvent(type, title, body, who) {
+  const d = new Date();
+  const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  appState.lastEvent = {
+    id: Date.now(),
+    type,
+    title,
+    body,
+    who: who || currentRole,
+    dateKey
+  };
 }
 
 export function setRole(role) {

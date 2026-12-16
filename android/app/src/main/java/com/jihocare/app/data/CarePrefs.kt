@@ -1,0 +1,206 @@
+package com.jihocare.app.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+class CarePrefs(context: Context) {
+
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var myRole: String
+        get() = prefs.getString(KEY_ROLE, "아빠") ?: "아빠"
+        set(value) = prefs.edit().putString(KEY_ROLE, value).apply()
+
+    var webUrl: String
+        get() = prefs.getString(KEY_WEB_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_WEB_URL, value.trim()).apply()
+
+    var ialimiEnabled: Boolean
+        get() = prefs.getBoolean(KEY_IALIMI_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_IALIMI_ENABLED, value).apply()
+
+    var childName: String
+        get() = prefs.getString(KEY_CHILD_NAME, "박지호") ?: "박지호"
+        set(value) = prefs.edit().putString(KEY_CHILD_NAME, value.trim().ifBlank { "박지호" }).apply()
+
+    var debounceMinutes: Int
+        get() = prefs.getInt(KEY_DEBOUNCE_MIN, 20)
+        set(value) = prefs.edit().putInt(KEY_DEBOUNCE_MIN, value.coerceIn(1, 120)).apply()
+
+    var familyNotificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FAMILY_NOTI_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_FAMILY_NOTI_ENABLED, value).apply()
+
+    var lastNotifiedEventId: Long
+        get() = prefs.getLong(KEY_LAST_NOTIFIED_EVENT_ID, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_NOTIFIED_EVENT_ID, value).apply()
+
+    fun isWidgetActionDebounced(actionKey: String, windowMs: Long = 4_000L): Boolean {
+        val lastKey = prefs.getString(KEY_LAST_WIDGET_ACTION, "")
+        val lastAt = prefs.getLong(KEY_LAST_WIDGET_ACTION_AT, 0L)
+        val now = System.currentTimeMillis()
+        if (lastKey == actionKey && (now - lastAt) in 0 until windowMs) {
+            return true
+        }
+        prefs.edit()
+            .putString(KEY_LAST_WIDGET_ACTION, actionKey)
+            .putLong(KEY_LAST_WIDGET_ACTION_AT, now)
+            .apply()
+        return false
+    }
+
+    fun saveCachedState(state: CareBoardState) {
+        val json = JSONObject().apply {
+            put("isAtDaycare", state.isAtDaycare)
+            put("isOuting", state.isOuting)
+            put("outingMemo", state.outingMemo)
+            put("currentStatus", state.currentStatus)
+            put("currentStatusSub", state.currentStatusSub)
+            put("sleepState", JSONObject().apply {
+                put("isSleeping", state.sleepState.isSleeping)
+                put("startTime", state.sleepState.startTime ?: JSONObject.NULL)
+                put("startStr", state.sleepState.startStr)
+            })
+            val todayKey = TimeUtils.getTodayKey()
+            put("sleepLogs", JSONArray().apply {
+                state.sleepLogs.filter { it.dateKey == todayKey }.take(20).forEach { log ->
+                    put(JSONObject().apply {
+                        put("id", log.id)
+                        put("startTime", log.startTime)
+                        put("endTime", log.endTime)
+                        put("startStr", log.startStr)
+                        put("endStr", log.endStr)
+                        put("durationMs", log.durationMs)
+                        put("durationStr", log.durationStr)
+                        put("dateKey", log.dateKey)
+                        put("who", log.who)
+                    })
+                }
+            })
+            put("mealLogs", JSONArray().apply {
+                state.mealLogs.filter { it.dateKey == todayKey }.take(30).forEach { log ->
+                    put(JSONObject().apply {
+                        put("id", log.id)
+                        put("category", log.category)
+                        put("icon", log.icon)
+                        put("note", log.note)
+                        put("timeStr", log.timeStr)
+                        put("dateKey", log.dateKey)
+                        put("who", log.who)
+                    })
+                }
+            })
+            put("logs", JSONArray().apply {
+                state.logs.filter { it.dateKey == todayKey }.take(20).forEach { log ->
+                    put(JSONObject().apply {
+                        put("id", log.id)
+                        put("text", log.text)
+                        put("who", log.who)
+                        put("time", log.time)
+                        put("dateKey", log.dateKey)
+                    })
+                }
+            })
+        }
+        prefs.edit().putString(KEY_CACHED_STATE, json.toString()).apply()
+    }
+
+    fun loadCachedState(): CareBoardState {
+        val raw = prefs.getString(KEY_CACHED_STATE, null) ?: return CareBoardState()
+        return try {
+            val obj = JSONObject(raw)
+            val sleepObj = obj.optJSONObject("sleepState")
+            val sleepState = SleepState(
+                isSleeping = sleepObj?.optBoolean("isSleeping", false) ?: false,
+                startTime = if (sleepObj != null && !sleepObj.isNull("startTime")) sleepObj.optLong("startTime") else null,
+                startStr = sleepObj?.optString("startStr", "") ?: ""
+            )
+
+            val sleepLogs = mutableListOf<SleepLog>()
+            val sleepArr = obj.optJSONArray("sleepLogs")
+            if (sleepArr != null) {
+                for (i in 0 until sleepArr.length()) {
+                    val item = sleepArr.optJSONObject(i) ?: continue
+                    sleepLogs.add(
+                        SleepLog(
+                            id = item.optLong("id"),
+                            startTime = item.optLong("startTime"),
+                            endTime = item.optLong("endTime"),
+                            startStr = item.optString("startStr"),
+                            endStr = item.optString("endStr"),
+                            durationMs = item.optLong("durationMs"),
+                            durationStr = item.optString("durationStr"),
+                            dateKey = item.optString("dateKey"),
+                            who = item.optString("who")
+                        )
+                    )
+                }
+            }
+
+            val mealLogs = mutableListOf<MealLog>()
+            val mealArr = obj.optJSONArray("mealLogs")
+            if (mealArr != null) {
+                for (i in 0 until mealArr.length()) {
+                    val item = mealArr.optJSONObject(i) ?: continue
+                    mealLogs.add(
+                        MealLog(
+                            id = item.optLong("id"),
+                            category = item.optString("category"),
+                            icon = item.optString("icon"),
+                            note = item.optString("note"),
+                            timeStr = item.optString("timeStr"),
+                            dateKey = item.optString("dateKey"),
+                            who = item.optString("who")
+                        )
+                    )
+                }
+            }
+
+            val logs = mutableListOf<ActionLog>()
+            val logArr = obj.optJSONArray("logs")
+            if (logArr != null) {
+                for (i in 0 until logArr.length()) {
+                    val item = logArr.optJSONObject(i) ?: continue
+                    logs.add(
+                        ActionLog(
+                            id = item.optLong("id"),
+                            text = item.optString("text"),
+                            who = item.optString("who"),
+                            time = item.optString("time"),
+                            dateKey = item.optString("dateKey")
+                        )
+                    )
+                }
+            }
+
+            CareBoardState(
+                isAtDaycare = obj.optBoolean("isAtDaycare", false),
+                isOuting = obj.optBoolean("isOuting", false),
+                outingMemo = obj.optString("outingMemo", ""),
+                currentStatus = obj.optString("currentStatus", "아직 오늘 기록이 없어요"),
+                currentStatusSub = obj.optString("currentStatusSub", ""),
+                sleepState = sleepState,
+                sleepLogs = sleepLogs,
+                mealLogs = mealLogs,
+                logs = logs
+            )
+        } catch (_: Exception) {
+            CareBoardState()
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "jiho_care_prefs"
+        private const val KEY_ROLE = "my_role"
+        private const val KEY_WEB_URL = "web_url"
+        private const val KEY_IALIMI_ENABLED = "ialimi_enabled"
+        private const val KEY_CHILD_NAME = "child_name"
+        private const val KEY_DEBOUNCE_MIN = "debounce_minutes"
+        private const val KEY_FAMILY_NOTI_ENABLED = "family_noti_enabled"
+        private const val KEY_LAST_NOTIFIED_EVENT_ID = "last_notified_event_id"
+        private const val KEY_LAST_WIDGET_ACTION = "last_widget_action"
+        private const val KEY_LAST_WIDGET_ACTION_AT = "last_widget_action_at"
+        private const val KEY_CACHED_STATE = "cached_board_state"
+    }
+}

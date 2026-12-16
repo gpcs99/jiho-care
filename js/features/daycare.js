@@ -1,5 +1,5 @@
 import { MAX_LOGS, ROLES } from '../config.js';
-import { appState, getCurrentRole, saveState } from '../state.js';
+import { appState, emitCareEvent, getCurrentRole, saveState } from '../state.js';
 import { formatTime24ToKo, getTodayKey, getTimeStr, parseKoTimeTo24 } from '../utils.js';
 
 let editingActionLogId = null;
@@ -48,6 +48,7 @@ export function recordAction(label, icon) {
     dateKey: getTodayKey()
   });
   if (appState.logs.length > MAX_LOGS) appState.logs.pop();
+  emitCareEvent('daycare', `${icon} ${label}`, `${time} · ${role}`, role);
   saveState();
 }
 

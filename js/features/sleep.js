@@ -1,5 +1,5 @@
 import { MAX_LOGS } from '../config.js';
-import { appState, getCurrentRole, saveState } from '../state.js';
+import { appState, emitCareEvent, getCurrentRole, saveState } from '../state.js';
 import { formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../utils.js';
 
 let editingSleepLogId = null;
@@ -20,6 +20,8 @@ export function toggleSleep() {
       startTime: nowMs,
       startStr
     };
+    const role = getCurrentRole();
+    emitCareEvent('sleep', '🌙 지호 수면 시작', `${startStr} · ${role}`, role);
     saveState();
   } else {
     const endMs = Date.now();
@@ -29,6 +31,7 @@ export function toggleSleep() {
     const durationMs = Math.max(0, endMs - startMs);
     const durationStr = formatDuration(durationMs);
 
+    const role = getCurrentRole();
     appState.sleepLogs.unshift({
       id: endMs,
       startTime: startMs,
@@ -38,11 +41,12 @@ export function toggleSleep() {
       durationMs,
       durationStr,
       dateKey: getTodayKey(),
-      who: getCurrentRole()
+      who: role
     });
     if (appState.sleepLogs.length > MAX_LOGS) appState.sleepLogs.pop();
 
     appState.sleepState = { isSleeping: false, startTime: null, startStr: '' };
+    emitCareEvent('sleep', '☀️ 지호 기상', `${endStr} (${durationStr}) · ${role}`, role);
     saveState();
   }
 }

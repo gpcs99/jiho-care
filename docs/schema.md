@@ -17,6 +17,9 @@
 | `logs` | `array` | 최대 300건 저장 / 메인 최근 10건 표시 |
 | `checklist` | `array` | 공지 & 준비물 체크리스트 |
 | `schedules` | `object` | 날짜 키(`YYYY-MM-DD`)별 일정 맵 |
+| `lastEvent` | `object \| null` | 안드로이드 가족 실시간 알림 트리거용 최신 이벤트 (`{ id, type, title, body, who, dateKey }`) |
+| `lastIalimiEventKey` | `string` | 아이알리미 다중 기기 중복 기록 방지 키 (`YYYY-MM-DD_HH:mm`) |
+| `lastIalimiAt` | `number` | 아이알리미 최근 자동 기록 시각 (epoch ms, 중복 인식 방지용) |
 
 ## 2. 배열/객체 항목 구조
 

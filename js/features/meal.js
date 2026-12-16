@@ -1,5 +1,5 @@
 import { MAX_LOGS } from '../config.js';
-import { appState, getCurrentRole, saveState } from '../state.js';
+import { appState, emitCareEvent, getCurrentRole, saveState } from '../state.js';
 import { formatTime24ToKo, getTimeStr, getTodayKey, parseKoTimeTo24 } from '../utils.js';
 
 let editingMealId = null;
@@ -18,6 +18,7 @@ export function recordMeal(category, icon) {
     }
   }
 
+  const role = getCurrentRole();
   appState.mealLogs.unshift({
     id: Date.now(),
     category,
@@ -25,26 +26,32 @@ export function recordMeal(category, icon) {
     note,
     timeStr,
     dateKey: getTodayKey(),
-    who: getCurrentRole()
+    who: role
   });
   if (appState.mealLogs.length > MAX_LOGS) appState.mealLogs.pop();
   if (noteInput) noteInput.value = '';
   if (timeInput) timeInput.value = '';
+  const bodyText = note ? `${timeStr} · ${note} · ${role}` : `${timeStr} · ${role}`;
+  emitCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
   saveState();
 }
 
 export function recordMealWithNote(category, icon, noteText, customTimeStr) {
   if (!appState.mealLogs) appState.mealLogs = [];
+  const role = getCurrentRole();
+  const finalTimeStr = customTimeStr || getTimeStr();
   appState.mealLogs.unshift({
     id: Date.now(),
     category,
     icon,
     note: noteText || '',
-    timeStr: customTimeStr || getTimeStr(),
+    timeStr: finalTimeStr,
     dateKey: getTodayKey(),
-    who: `${getCurrentRole()}(음성)`
+    who: `${role}(음성)`
   });
   if (appState.mealLogs.length > MAX_LOGS) appState.mealLogs.pop();
+  const bodyText = noteText ? `${finalTimeStr} · ${noteText} · ${role}` : `${finalTimeStr} · ${role}`;
+  emitCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
   saveState();
 }
 

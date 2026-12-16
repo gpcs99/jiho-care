@@ -49,3 +49,7 @@ jiho-care/
 ## 4. AI 음성 입력 설정 (Gemini API)
 - 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`)에 저장해 사용할 수 있습니다.
 - 키가 등록되면 최대 60초 녹음 후 `gemini-3.5-flash-lite` 모델로 복합 지시를 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
+
+## 5. 안드로이드 동반 앱 (`android/`)
+- **주요 기능:** 4x2 홈 화면 위젯(수면/식사/간식·우유 2단 1탭/영양제 + 실시간 경과시간·오늘 요약), 아이알리미 등·하원 알림 자동 감지, 가족 실시간 푸시 알림, 기존 웹페이지 WebView 내장
+- **APK 빌드:** `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 `jiho-care-android-apk` 아티팩트에서 바로 설치 가능한 APK를 내려받을 수 있습니다.
