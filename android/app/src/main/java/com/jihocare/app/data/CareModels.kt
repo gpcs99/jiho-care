@@ -109,7 +109,11 @@ data class TodaySummary(
     val latestConditionTag: String? = null,
     val latestConditionIcon: String? = null,
     val latestConditionTimeStr: String? = null,
-    val hasAlertConditionToday: Boolean = false
+    val hasAlertConditionToday: Boolean = false,
+    val latestIntakeLabel: String? = null,
+    val latestIntakeTimeStr: String? = null,
+    val latestBowelSubtype: String? = null,
+    val latestBowelTimeStr: String? = null
 )
 
 object CareSummaryCalculator {
@@ -139,11 +143,24 @@ object CareSummaryCalculator {
         val milkItems = todayMeals.filter { it.category == "우유" }
         val snackItems = todayMeals.filter { it.category == "간식·기타" || it.category == "간식" }
         val supplementItems = todayMeals.filter { it.category == "영양제" }
+        val latestIntake = todayMeals.firstOrNull {
+            it.category == "간식·기타" || it.category == "간식" || it.category == "우유" || it.category == "약"
+        }
+        val latestIntakeLabel = when (latestIntake?.category) {
+            "간식·기타", "간식" -> "간식"
+            "우유" -> "우유"
+            "약" -> "약"
+            else -> null
+        }
+        val latestIntakeTimeStr = latestIntake?.timeStr?.takeIf { it.isNotBlank() }
 
         val bowelItems = todayHealthLogs.filter { it.type == "bowel" }
         val normalStoolItems = bowelItems.filter { it.subtype == "대변" }
         val looseStoolItems = bowelItems.filter { it.subtype == "묽은변" }
         val urineItems = bowelItems.filter { it.subtype == "소변" }
+        val latestBowel = bowelItems.firstOrNull { it.subtype.isNotBlank() }
+        val latestBowelSubtype = latestBowel?.subtype
+        val latestBowelTimeStr = latestBowel?.timeStr?.takeIf { it.isNotBlank() }
         val latestCondition = todayHealthLogs.firstOrNull {
             it.type == "condition" && it.tag.isNotBlank()
         }
@@ -184,7 +201,11 @@ object CareSummaryCalculator {
             latestConditionTag = latestConditionTag,
             latestConditionIcon = latestConditionIcon,
             latestConditionTimeStr = latestConditionTimeStr,
-            hasAlertConditionToday = hasAlertConditionToday
+            hasAlertConditionToday = hasAlertConditionToday,
+            latestIntakeLabel = latestIntakeLabel,
+            latestIntakeTimeStr = latestIntakeTimeStr,
+            latestBowelSubtype = latestBowelSubtype,
+            latestBowelTimeStr = latestBowelTimeStr
         )
     }
 

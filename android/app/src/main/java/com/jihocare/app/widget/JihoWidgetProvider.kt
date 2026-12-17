@@ -106,13 +106,13 @@ class JihoWidgetProvider : AppWidgetProvider() {
             }
             views.setInt(R.id.widgetHeader, "setBackgroundResource", headerBgRes)
 
-            // 2. Today Summary Bar (Full width; supplement status is shown on the full-width bottom banner)
+            // 2. Today Summary Bar (Full width)
             views.setTextViewText(
                 R.id.tvTodaySummary,
                 CareSummaryCalculator.formatTodaySummaryLine(summary)
             )
 
-            // 3. Column 1: Sleep / Wake Button
+            // 3. Row 1 Left: Sleep / Wake Button (One-Tap Toggle)
             if (summary.isSleeping) {
                 views.setInt(R.id.btnSleep, "setBackgroundResource", R.drawable.bg_btn_sleep_active)
                 views.setTextViewText(R.id.tvSleepLabel, "☀️ 기상")
@@ -133,25 +133,34 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.tvSleepSub, Color.parseColor("#6D28D9"))
             }
 
-            // 4. Column 2: Meal Button
+            // 4. Row 1 Right: Meal Button (One-Tap)
             val mealSub = summary.lastMealTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
             views.setTextViewText(R.id.tvMealSub, mealSub)
 
-            // 5. Row 2: Snack & Milk Buttons
-            val snackSub = summary.lastSnackTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvSnackSub, snackSub)
-            val milkSub = summary.lastMilkTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvMilkSub, milkSub)
+            // 5. Row 2 Left: Snack · Milk · Medicine Button (Opens Quick Picker)
+            val intakeSub = summary.latestIntakeLabel?.let { label ->
+                val compactTime = summary.latestIntakeTimeStr?.let { TimeUtils.toCompact24Hour(it) }
+                if (!compactTime.isNullOrBlank()) "$label $compactTime" else label
+            } ?: "기록 없음"
+            views.setTextViewText(R.id.tvSnackMilkMedSub, intakeSub)
 
-            // 6. Row 3: Bowel 3-Split One-Tap Buttons (Stool / Urine / Loose Stool)
-            val stoolSub = summary.lastStoolTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvBowelStoolSub, stoolSub)
-            val urineSub = summary.lastUrineTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvBowelUrineSub, urineSub)
-            val looseSub = summary.lastLooseStoolTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvBowelLooseSub, looseSub)
+            // 6. Row 2 Right: Bowel Button (Opens Quick Picker; highlights Rose when latest is 묽은변)
+            val bowelSub = summary.latestBowelSubtype?.let { subtype ->
+                val compactTime = summary.latestBowelTimeStr?.let { TimeUtils.toCompact24Hour(it) }
+                if (!compactTime.isNullOrBlank()) "$subtype $compactTime" else subtype
+            } ?: "기록 없음"
+            views.setTextViewText(R.id.tvBowelSub, bowelSub)
+            if (summary.latestBowelSubtype == "묽은변") {
+                views.setInt(R.id.btnBowel, "setBackgroundResource", R.drawable.bg_btn_bowel_loose)
+                views.setTextColor(R.id.tvBowelLabel, Color.parseColor("#9F1239"))
+                views.setTextColor(R.id.tvBowelSub, Color.parseColor("#BE123C"))
+            } else {
+                views.setInt(R.id.btnBowel, "setBackgroundResource", R.drawable.bg_btn_bowel_stool)
+                views.setTextColor(R.id.tvBowelLabel, Color.parseColor("#78350F"))
+                views.setTextColor(R.id.tvBowelSub, Color.parseColor("#92400E"))
+            }
 
-            // 7. Row 4 Left: Supplement Button (Highlights pending, green check when done)
+            // 7. Row 3 Left: Supplement Button (Highlights pending, green check when done)
             if (summary.supplementDone) {
                 views.setInt(R.id.btnSupplement, "setBackgroundResource", R.drawable.bg_btn_sup_done)
                 views.setTextViewText(R.id.tvSupLabel, "✅ 영양제")
@@ -167,7 +176,7 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.tvSupSub, Color.parseColor("#C2410C"))
             }
 
-            // 8. Row 4 Right: Condition Button (Opens transparent ConditionPickerActivity)
+            // 8. Row 3 Right: Condition Button (Opens Quick Picker)
             val condTag = summary.latestConditionTag
             when {
                 condTag.isNullOrBlank() -> {
@@ -221,40 +230,23 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_MEAL, 13)
             )
             views.setOnClickPendingIntent(
-                R.id.btnSnack,
-                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_SNACK, 14)
-            )
-            views.setOnClickPendingIntent(
-                R.id.btnMilk,
-                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_MILK, 15)
-            )
-            views.setOnClickPendingIntent(
                 R.id.btnSupplement,
                 actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_SUPPLEMENT, 16)
             )
-            views.setOnClickPendingIntent(
-                R.id.btnBowelStool,
-                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_STOOL, 17)
-            )
-            views.setOnClickPendingIntent(
-                R.id.btnBowelUrine,
-                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_URINE, 18)
-            )
-            views.setOnClickPendingIntent(
-                R.id.btnBowelLoose,
-                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_LOOSE, 19)
-            )
 
-            val conditionPickerIntent = Intent(context, ConditionPickerActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            val conditionPickerPi = PendingIntent.getActivity(
-                context,
-                20,
-                conditionPickerIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // Quick Picker PendingIntents (distinct requestCode + action per mode)
+            views.setOnClickPendingIntent(
+                R.id.btnCondition,
+                pickerPendingIntent(context, ConditionPickerActivity.MODE_CONDITION, 20)
             )
-            views.setOnClickPendingIntent(R.id.btnCondition, conditionPickerPi)
+            views.setOnClickPendingIntent(
+                R.id.btnSnackMilkMed,
+                pickerPendingIntent(context, ConditionPickerActivity.MODE_INTAKE, 21)
+            )
+            views.setOnClickPendingIntent(
+                R.id.btnBowel,
+                pickerPendingIntent(context, ConditionPickerActivity.MODE_BOWEL, 22)
+            )
 
             return views
         }
@@ -264,6 +256,20 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 this.action = action
             }
             return PendingIntent.getBroadcast(
+                context,
+                reqCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun pickerPendingIntent(context: Context, mode: String, reqCode: Int): PendingIntent {
+            val intent = Intent(context, ConditionPickerActivity::class.java).apply {
+                action = "${ConditionPickerActivity.ACTION_OPEN_PICKER}.$mode"
+                putExtra(ConditionPickerActivity.EXTRA_PICKER_MODE, mode)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            return PendingIntent.getActivity(
                 context,
                 reqCode,
                 intent,

@@ -29,6 +29,7 @@
             android:padding="20dp">
 
             <TextView
+                android:id="@+id/tvPickerTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
@@ -38,6 +39,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvPickerSubtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -47,105 +49,240 @@
                 android:textColor="#64748B"
                 android:textSize="14sp" />
 
-            <!-- Symptom Row 1: Runny Nose / Cough -->
+            <!-- Mode 1: Intake (Snack · Milk · Medicine) -->
             <LinearLayout
+                android:id="@+id/groupIntake"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnIntakeSnack"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="🍪 간식"
+                        android:textColor="#92400E"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FFFBEB"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#FCD34D"
+                        app:strokeWidth="1.2dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnIntakeMilk"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_weight="1"
+                        android:text="🍼 우유"
+                        android:textColor="#075985"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#F0F9FF"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#7DD3FC"
+                        app:strokeWidth="1.2dp" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCondRunnyNose"
+                    android:id="@+id/btnIntakeMedicine"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="64dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:text="🤧 콧물"
+                    android:layout_marginBottom="12dp"
+                    android:text="💊 약"
                     android:textColor="#9F1239"
                     android:textSize="20sp"
                     android:textStyle="bold"
                     app:backgroundTint="#FFF1F2"
                     app:cornerRadius="16dp"
-                    app:strokeColor="#FECDD3"
-                    app:strokeWidth="1.2dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCondCough"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp"
-                    android:layout_height="64dp"
-                    android:layout_weight="1"
-                    android:text="😷 기침"
-                    android:textColor="#9F1239"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#FFF1F2"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="#FECDD3"
-                    app:strokeWidth="1.2dp" />
+                    app:strokeColor="#FDA4AF"
+                    app:strokeWidth="1.5dp" />
             </LinearLayout>
 
-            <!-- Symptom Row 2: Fussy / Vomit -->
+            <!-- Mode 2: Bowel (Stool · Urine · Loose Stool) -->
             <LinearLayout
+                android:id="@+id/groupBowel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBowelStool"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="💩 대변"
+                        android:textColor="#78350F"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FEF3C7"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#D97706"
+                        app:strokeWidth="1.2dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBowelUrine"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_weight="1"
+                        android:text="💧 소변"
+                        android:textColor="#0369A1"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#E0F2FE"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#38BDF8"
+                        app:strokeWidth="1.2dp" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCondFussy"
+                    android:id="@+id/btnBowelLoose"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="64dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:text="🤒 보챔"
-                    android:textColor="#9A3412"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#FFF7ED"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="#FED7AA"
-                    app:strokeWidth="1.2dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCondVomit"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp"
-                    android:layout_height="64dp"
-                    android:layout_weight="1"
-                    android:text="🤢 구토"
+                    android:layout_marginBottom="12dp"
+                    android:text="⚠️ 묽은변"
                     android:textColor="#9F1239"
                     android:textSize="20sp"
                     android:textStyle="bold"
                     app:backgroundTint="#FFE4E6"
                     app:cornerRadius="16dp"
-                    app:strokeColor="#FDA4AF"
-                    app:strokeWidth="1.2dp" />
+                    app:strokeColor="#FB7185"
+                    app:strokeWidth="1.5dp" />
             </LinearLayout>
 
-            <!-- Full-Width Good Condition Button -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCondGood"
-                style="@style/Widget.Material3.Button.TonalButton"
+            <!-- Mode 3: Condition (Runny Nose · Cough · Fussy · Vomit · Good) -->
+            <LinearLayout
+                android:id="@+id/groupCondition"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:layout_marginBottom="12dp"
-                android:text="😊 컨디션 좋음"
-                android:textColor="#065F46"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                app:backgroundTint="#D1FAE5"
-                app:cornerRadius="16dp"
-                app:strokeColor="#6EE7B7"
-                app:strokeWidth="1.5dp" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <!-- Symptom Row 1: Runny Nose / Cough -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCondRunnyNose"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="🤧 콧물"
+                        android:textColor="#9F1239"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FFF1F2"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#FECDD3"
+                        app:strokeWidth="1.2dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCondCough"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_weight="1"
+                        android:text="😷 기침"
+                        android:textColor="#9F1239"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FFF1F2"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#FECDD3"
+                        app:strokeWidth="1.2dp" />
+                </LinearLayout>
+
+                <!-- Symptom Row 2: Fussy / Vomit -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCondFussy"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="🤒 보챔"
+                        android:textColor="#9A3412"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FFF7ED"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#FED7AA"
+                        app:strokeWidth="1.2dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCondVomit"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="64dp"
+                        android:layout_weight="1"
+                        android:text="🤢 구토"
+                        android:textColor="#9F1239"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#FFE4E6"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#FDA4AF"
+                        app:strokeWidth="1.2dp" />
+                </LinearLayout>
+
+                <!-- Full-Width Good Condition Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCondGood"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="64dp"
+                    android:layout_marginBottom="12dp"
+                    android:text="😊 컨디션 좋음"
+                    android:textColor="#065F46"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#D1FAE5"
+                    app:cornerRadius="16dp"
+                    app:strokeColor="#6EE7B7"
+                    app:strokeWidth="1.5dp" />
+            </LinearLayout>
 
             <!-- Close Button -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCondClose"
+                android:id="@+id/btnPickerClose"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"

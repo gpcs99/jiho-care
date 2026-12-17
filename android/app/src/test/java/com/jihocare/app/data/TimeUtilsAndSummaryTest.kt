@@ -72,6 +72,10 @@ class TimeUtilsAndSummaryTest {
         assertEquals(0, summary.urineCount)
         assertNull(summary.latestConditionTag)
         assertFalse(summary.hasAlertConditionToday)
+        assertEquals("우유", summary.latestIntakeLabel)
+        assertEquals("오전 10:30", summary.latestIntakeTimeStr)
+        assertNull(summary.latestBowelSubtype)
+        assertNull(summary.latestBowelTimeStr)
         assertEquals(
             "🍚 1회 · 🍼 1회 · 🍪 1회 · 💤 1시간 20분 · 💩 0회",
             CareSummaryCalculator.formatTodaySummaryLine(summary)
@@ -124,6 +128,10 @@ class TimeUtilsAndSummaryTest {
         assertEquals("오전 11:20", summary.lastStoolTimeStr)
         assertEquals("오후 2:40", summary.lastUrineTimeStr)
         assertEquals("오후 3:50", summary.lastLooseStoolTimeStr)
+        assertEquals("묽은변", summary.latestBowelSubtype)
+        assertEquals("오후 3:50", summary.latestBowelTimeStr)
+        assertEquals("우유", summary.latestIntakeLabel)
+        assertEquals("오전 10:00", summary.latestIntakeTimeStr)
         assertEquals("콧물", summary.latestConditionTag)
         assertEquals("🤧", summary.latestConditionIcon)
         assertEquals("오후 4:10", summary.latestConditionTimeStr)
@@ -231,5 +239,72 @@ class TimeUtilsAndSummaryTest {
         // Integer tempC from Firestore should parse cleanly as Double
         val intTemp = FirestoreRepository.parseHealthLog(mapOf("id" to 1L, "type" to "temp", "tempC" to 38L))
         assertEquals(38.0, intTemp.tempC ?: 0.0, 0.0001)
+    }
+
+    @Test
+    fun tracksLatestIntakeIncludingMedicineAndSnackAliasAndLatestBowel() {
+        val today = "2026-12-18"
+        val yesterday = "2026-12-17"
+
+        // Case A: Medicine is latest intake (Meal and Supplement above it must be ignored)
+        val medState = CareBoardState(
+            mealLogs = listOf(
+                MealLog(id = 10, category = "식사", icon = "🍚", timeStr = "오후 12:30", dateKey = today),
+                MealLog(id = 9, category = "영양제", icon = "🌿", timeStr = "오후 12:10", dateKey = today),
+                MealLog(id = 8, category = "약", icon = "💊", timeStr = "오전 9:30", dateKey = today),
+                MealLog(id = 7, category = "우유", icon = "🍼", timeStr = "오전 8:30", dateKey = today),
+                MealLog(id = 6, category = "간식·기타", icon = "🍪", timeStr = "오전 8:00", dateKey = today)
+            ),
+            healthLogs = listOf(
+                HealthLog(id = 20, type = "temp", tempC = 37.5, timeStr = "오후 2:30", dateKey = today),
+                HealthLog(id = 19, type = "bowel", subtype = "소변", icon = "💧", timeStr = "오후 2:10", dateKey = today),
+                HealthLog(id = 18, type = "bowel", subtype = "대변", icon = "💩", timeStr = "오전 10:30", dateKey = today)
+            )
+        )
+        val medSummary = CareSummaryCalculator.summarize(medState, today)
+        assertEquals("약", medSummary.latestIntakeLabel)
+        assertEquals("오전 9:30", medSummary.latestIntakeTimeStr)
+        assertEquals("소변", medSummary.latestBowelSubtype)
+        assertEquals("오후 2:10", medSummary.latestBowelTimeStr)
+        assertEquals(
+            "🍚 1회 · 🍼 1회 · 🍪 1회 · 💤 0분 · 💩 1회",
+            CareSummaryCalculator.formatTodaySummaryLine(medSummary)
+        )
+
+        // Case B: "간식·기타" maps to compact "간식"
+        val snackEtcState = CareBoardState(
+            mealLogs = listOf(
+                MealLog(id = 30, category = "간식·기타", icon = "🍪", timeStr = "오후 3:20", dateKey = today),
+                MealLog(id = 29, category = "우유", icon = "🍼", timeStr = "오후 1:00", dateKey = today)
+            )
+        )
+        val snackEtcSummary = CareSummaryCalculator.summarize(snackEtcState, today)
+        assertEquals("간식", snackEtcSummary.latestIntakeLabel)
+        assertEquals("오후 3:20", snackEtcSummary.latestIntakeTimeStr)
+
+        // Case C: Legacy "간식" alias maps to "간식"
+        val snackAliasState = CareBoardState(
+            mealLogs = listOf(
+                MealLog(id = 31, category = "간식", icon = "🍪", timeStr = "오후 4:00", dateKey = today)
+            )
+        )
+        val snackAliasSummary = CareSummaryCalculator.summarize(snackAliasState, today)
+        assertEquals("간식", snackAliasSummary.latestIntakeLabel)
+        assertEquals("오후 4:00", snackAliasSummary.latestIntakeTimeStr)
+
+        // Case D: Previous-day records must not leak into today's latestIntake / latestBowel
+        val previousDayOnly = CareBoardState(
+            mealLogs = listOf(
+                MealLog(id = 40, category = "약", icon = "💊", timeStr = "오후 8:00", dateKey = yesterday)
+            ),
+            healthLogs = listOf(
+                HealthLog(id = 41, type = "bowel", subtype = "묽은변", icon = "⚠️", timeStr = "오후 7:00", dateKey = yesterday)
+            )
+        )
+        val emptyToday = CareSummaryCalculator.summarize(previousDayOnly, today)
+        assertNull(emptyToday.latestIntakeLabel)
+        assertNull(emptyToday.latestIntakeTimeStr)
+        assertNull(emptyToday.latestBowelSubtype)
+        assertNull(emptyToday.latestBowelTimeStr)
     }
 }

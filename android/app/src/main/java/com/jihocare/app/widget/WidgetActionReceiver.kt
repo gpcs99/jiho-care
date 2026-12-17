@@ -109,9 +109,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
         const val ACTION_REFRESH = "com.jihocare.app.widget.ACTION_REFRESH"
         const val ACTION_TOGGLE_SLEEP = "com.jihocare.app.widget.ACTION_TOGGLE_SLEEP"
         const val ACTION_RECORD_MEAL = "com.jihocare.app.widget.ACTION_RECORD_MEAL"
+        const val ACTION_RECORD_SUPPLEMENT = "com.jihocare.app.widget.ACTION_RECORD_SUPPLEMENT"
+        // Legacy 5x5 direct widget actions kept for backward compatibility during in-place APK upgrades
         const val ACTION_RECORD_SNACK = "com.jihocare.app.widget.ACTION_RECORD_SNACK"
         const val ACTION_RECORD_MILK = "com.jihocare.app.widget.ACTION_RECORD_MILK"
-        const val ACTION_RECORD_SUPPLEMENT = "com.jihocare.app.widget.ACTION_RECORD_SUPPLEMENT"
         const val ACTION_RECORD_BOWEL_STOOL = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_STOOL"
         const val ACTION_RECORD_BOWEL_URINE = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_URINE"
         const val ACTION_RECORD_BOWEL_LOOSE = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_LOOSE"

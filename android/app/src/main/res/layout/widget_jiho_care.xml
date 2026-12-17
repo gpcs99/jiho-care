@@ -100,20 +100,20 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Bottom 4-Row Ultra-Large One-Tap Grid (2 + 2 + 3 + 2) -->
+    <!-- Bottom 3-Row Uniform 2-Split Ultra-Large Grid (2 + 2 + 2) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="2.72"
+        android:layout_weight="2.22"
         android:orientation="vertical"
         android:padding="6dp">
 
-        <!-- Action Row 1: Sleep / Meal -->
+        <!-- Action Row 1: Sleep (One-Tap Toggle) / Meal (One-Tap) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginBottom="6dp"
-            android:layout_weight="1.05"
+            android:layout_weight="1"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -127,9 +127,9 @@
                 android:background="@drawable/bg_btn_sleep_idle"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
@@ -138,8 +138,8 @@
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
                     android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="40sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
@@ -148,7 +148,7 @@
                     android:maxLines="1"
                     android:text="🌙 수면"
                     android:textColor="#4C1D95"
-                    android:textSize="36sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -156,7 +156,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="28sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -166,7 +166,7 @@
                     android:maxLines="1"
                     android:text="시작하기"
                     android:textColor="#5B21B6"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -179,9 +179,9 @@
                 android:background="@drawable/bg_btn_meal"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
@@ -190,8 +190,8 @@
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
                     android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="40sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
@@ -200,7 +200,7 @@
                     android:maxLines="1"
                     android:text="🍚 식사"
                     android:textColor="#065F46"
-                    android:textSize="36sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -208,7 +208,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="28sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -218,23 +218,23 @@
                     android:maxLines="1"
                     android:text="기록 없음"
                     android:textColor="#047857"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Action Row 2: Snack / Milk -->
+        <!-- Action Row 2: Snack·Milk·Medicine (Quick Picker) / Bowel (Quick Picker) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginBottom="6dp"
-            android:layout_weight="1.05"
+            android:layout_weight="1"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
-            <!-- Snack -->
+            <!-- Snack · Milk · Medicine Quick Picker -->
             <LinearLayout
-                android:id="@+id/btnSnack"
+                android:id="@+id/btnSnackMilkMed"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
@@ -242,36 +242,36 @@
                 android:background="@drawable/bg_btn_snack"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
-                    android:id="@+id/tvSnackLabel"
+                    android:id="@+id/tvSnackMilkMedLabel"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
                     android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="40sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
                     android:gravity="center"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="🍪 간식"
+                    android:text="🍪 간식·우유"
                     android:textColor="#92400E"
-                    android:textSize="36sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/tvSnackSub"
+                    android:id="@+id/tvSnackMilkMedSub"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="28sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -281,49 +281,49 @@
                     android:maxLines="1"
                     android:text="기록 없음"
                     android:textColor="#B45309"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Milk -->
+            <!-- Bowel Quick Picker -->
             <LinearLayout
-                android:id="@+id/btnMilk"
+                android:id="@+id/btnBowel"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:background="@drawable/bg_btn_milk"
+                android:background="@drawable/bg_btn_bowel_stool"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
-                    android:id="@+id/tvMilkLabel"
+                    android:id="@+id/tvBowelLabel"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
                     android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="40sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
                     android:gravity="center"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="🍼 우유"
-                    android:textColor="#075985"
-                    android:textSize="36sp"
+                    android:text="💩 배변"
+                    android:textColor="#78350F"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/tvMilkSub"
+                    android:id="@+id/tvBowelSub"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="28sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -332,185 +332,17 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="기록 없음"
-                    android:textColor="#0369A1"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Action Row 3: Bowel 3-Split One-Tap (Stool / Urine / Loose Stool) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginBottom="6dp"
-            android:layout_weight="0.92"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
-
-            <!-- Stool -->
-            <LinearLayout
-                android:id="@+id/btnBowelStool"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_btn_bowel_stool"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="3dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="3dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/tvBowelStoolLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.35"
-                    android:autoSizeMaxTextSize="32sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="💩 대변"
-                    android:textColor="#78350F"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBowelStoolSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="22sp"
-                    android:autoSizeMinTextSize="10sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="기록 없음"
                     android:textColor="#92400E"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Urine -->
-            <LinearLayout
-                android:id="@+id/btnBowelUrine"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_btn_bowel_urine"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="3dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="3dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/tvBowelUrineLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.35"
-                    android:autoSizeMaxTextSize="32sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="💧 소변"
-                    android:textColor="#0369A1"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBowelUrineSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="22sp"
-                    android:autoSizeMinTextSize="10sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="기록 없음"
-                    android:textColor="#0284C7"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Loose Stool -->
-            <LinearLayout
-                android:id="@+id/btnBowelLoose"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/bg_btn_bowel_loose"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="3dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="3dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/tvBowelLooseLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.35"
-                    android:autoSizeMaxTextSize="32sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="⚠️ 묽은변"
-                    android:textColor="#9F1239"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBowelLooseSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="22sp"
-                    android:autoSizeMinTextSize="10sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="기록 없음"
-                    android:textColor="#BE123C"
-                    android:textSize="18sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Action Row 4: Bottom 2-Split (Supplement / Condition) -->
+        <!-- Action Row 3: Supplement (One-Tap) / Condition (Quick Picker) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.88"
+            android:layout_weight="1"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -524,9 +356,9 @@
                 android:background="@drawable/bg_btn_sup_pending"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
@@ -534,9 +366,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
-                    android:layout_weight="1.35"
-                    android:autoSizeMaxTextSize="34sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:layout_weight="1.4"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
@@ -545,7 +377,7 @@
                     android:maxLines="1"
                     android:text="🌿 영양제"
                     android:textColor="#9A3412"
-                    android:textSize="30sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -553,7 +385,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="24sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -563,7 +395,7 @@
                     android:maxLines="1"
                     android:text="미복용"
                     android:textColor="#C2410C"
-                    android:textSize="20sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -576,9 +408,9 @@
                 android:background="@drawable/bg_btn_condition_idle"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="4dp"
+                android:paddingStart="6dp"
                 android:paddingTop="4dp"
-                android:paddingEnd="4dp"
+                android:paddingEnd="6dp"
                 android:paddingBottom="4dp">
 
                 <TextView
@@ -586,9 +418,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_marginBottom="2dp"
-                    android:layout_weight="1.35"
-                    android:autoSizeMaxTextSize="34sp"
-                    android:autoSizeMinTextSize="14sp"
+                    android:layout_weight="1.4"
+                    android:autoSizeMaxTextSize="38sp"
+                    android:autoSizeMinTextSize="13sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
                     android:ellipsize="end"
@@ -597,7 +429,7 @@
                     android:maxLines="1"
                     android:text="😊 컨디션"
                     android:textColor="#334155"
-                    android:textSize="30sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -605,7 +437,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="24sp"
+                    android:autoSizeMaxTextSize="26sp"
                     android:autoSizeMinTextSize="11sp"
                     android:autoSizeStepGranularity="1sp"
                     android:autoSizeTextType="uniform"
@@ -615,7 +447,7 @@
                     android:maxLines="1"
                     android:text="선택하기"
                     android:textColor="#64748B"
-                    android:textSize="20sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

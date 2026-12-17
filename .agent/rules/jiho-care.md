@@ -16,7 +16,7 @@
   - 화면 렌더링 → `js/ui/render.js`
   - 모달 HTML → `js/ui/modals.js`
   - 상태 / Firebase 동기화 → `js/state.js`
-  - 안드로이드 5x5 초대형 위젯 & 컨디션 팝업 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`
+  - 안드로이드 5x4 초대형 위젯 & 투명 빠른 선택 팝업 3종 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`
   - 안드로이드 앱 내 자동 업데이트 / CI → `android/app/src/main/java/com/jihocare/app/updater/`, `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml`
   - 안드로이드 메인 / 설정 화면 → `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt`, `SettingsActivity.kt`, `res/layout/activity_main.xml`, `res/layout/activity_settings.xml`, `res/values/themes.xml`
 
