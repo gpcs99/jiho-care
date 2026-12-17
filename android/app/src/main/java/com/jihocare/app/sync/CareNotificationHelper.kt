@@ -87,11 +87,30 @@ object CareNotificationHelper {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("지호케어 · $statusLine")
             .setContentText(subLine)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(subLine))
             .setContentIntent(pi)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
+    }
+
+    fun updateSyncNotification(context: Context, state: CareBoardState? = null) {
+        val appContext = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        val effectiveState = state ?: CarePrefs(appContext).loadCachedState()
+        try {
+            val updatedNoti = buildSyncNotification(appContext, effectiveState)
+            NotificationManagerCompat.from(appContext).notify(NOTI_ID_SYNC, updatedNoti)
+        } catch (_: SecurityException) {
+            // Notification permission may not be granted yet
+        }
     }
 
     fun maybeNotifyFamilyEvent(context: Context, state: CareBoardState) {

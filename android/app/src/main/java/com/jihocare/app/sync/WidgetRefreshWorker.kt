@@ -24,6 +24,7 @@ class WidgetRefreshWorker(
             val state = FirestoreRepository.fetchBoardState(applicationContext)
             CarePrefs(applicationContext).saveCachedState(state)
             JihoWidgetProvider.updateAllWidgets(applicationContext, state)
+            CareNotificationHelper.updateSyncNotification(applicationContext, state)
             CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, state)
             CareNotificationHelper.maybeNotifySmartReminders(applicationContext, state)
             Result.success()

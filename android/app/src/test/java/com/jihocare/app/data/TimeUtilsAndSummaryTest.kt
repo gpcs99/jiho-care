@@ -2,6 +2,7 @@ package com.jihocare.app.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,18 +67,169 @@ class TimeUtilsAndSummaryTest {
         assertEquals("오후 7:30", summary.lastSupplementTimeStr)
         assertEquals(80 * 60_000L, summary.totalSleepMs)
         assertEquals("오후 2:30", summary.lastWakeStr)
+        assertEquals(0, summary.stoolCount)
+        assertEquals(0, summary.looseStoolCount)
+        assertEquals(0, summary.urineCount)
+        assertNull(summary.latestConditionTag)
+        assertFalse(summary.hasAlertConditionToday)
         assertEquals(
-            "🍚 1회 · 🍼 1회 · 🍪 1회 · 💤 1시간 20분",
+            "🍚 1회 · 🍼 1회 · 🍪 1회 · 💤 1시간 20분 · 💩 0회",
             CareSummaryCalculator.formatTodaySummaryLine(summary)
         )
     }
 
     @Test
-    fun formatsEmptyTodaySummaryLineInMealMilkSnackSleepOrder() {
+    fun formatsEmptyTodaySummaryLineInMealMilkSnackSleepStoolOrder() {
         val emptySummary = CareSummaryCalculator.summarize(CareBoardState(), "2026-12-16")
         assertEquals(
-            "🍚 0회 · 🍼 0회 · 🍪 0회 · 💤 0분",
+            "🍚 0회 · 🍼 0회 · 🍪 0회 · 💤 0분 · 💩 0회",
             CareSummaryCalculator.formatTodaySummaryLine(emptySummary)
         )
+    }
+
+    @Test
+    fun summarizesTodayBowelAndAlertConditionFilteringPreviousDays() {
+        val today = "2026-12-18"
+        val yesterday = "2026-12-17"
+        val state = CareBoardState(
+            sleepLogs = listOf(
+                SleepLog(id = 1, durationMs = 80 * 60_000L, endStr = "오후 2:20", dateKey = today)
+            ),
+            mealLogs = listOf(
+                MealLog(id = 2, category = "식사", icon = "🍚", timeStr = "오후 12:00", dateKey = today),
+                MealLog(id = 3, category = "식사", icon = "🍚", timeStr = "오전 8:30", dateKey = today),
+                MealLog(id = 4, category = "우유", icon = "🍼", timeStr = "오전 10:00", dateKey = today),
+                MealLog(id = 5, category = "간식·기타", icon = "🍪", timeStr = "오후 3:00", dateKey = today)
+            ),
+            healthLogs = listOf(
+                // Latest entries first (index 0)
+                HealthLog(id = 109, type = "condition", tag = "콧물", icon = "🤧", timeStr = "오후 4:10", dateKey = today),
+                HealthLog(id = 108, type = "bowel", subtype = "묽은변", icon = "⚠️", timeStr = "오후 3:50", dateKey = today),
+                HealthLog(id = 107, type = "bowel", subtype = "소변", icon = "💧", timeStr = "오후 2:40", dateKey = today),
+                HealthLog(id = 106, type = "bowel", subtype = "대변", icon = "💩", timeStr = "오전 11:20", dateKey = today),
+                HealthLog(id = 105, type = "condition", tag = "컨디션 좋음", icon = "😊", timeStr = "오전 9:00", dateKey = today),
+                HealthLog(id = 104, type = "temp", tempC = 37.8, timeStr = "오전 8:30", dateKey = today),
+                // Previous day logs should be excluded from today summary
+                HealthLog(id = 103, type = "bowel", subtype = "대변", icon = "💩", timeStr = "오후 6:00", dateKey = yesterday),
+                HealthLog(id = 102, type = "bowel", subtype = "묽은변", icon = "⚠️", timeStr = "오후 5:00", dateKey = yesterday),
+                HealthLog(id = 101, type = "condition", tag = "구토", icon = "🤢", timeStr = "오후 4:00", dateKey = yesterday)
+            )
+        )
+
+        val summary = CareSummaryCalculator.summarize(state, today)
+
+        assertEquals(2, summary.stoolCount) // 대변 1 + 묽은변 1
+        assertEquals(1, summary.looseStoolCount)
+        assertEquals(1, summary.urineCount)
+        assertEquals("오전 11:20", summary.lastStoolTimeStr)
+        assertEquals("오후 2:40", summary.lastUrineTimeStr)
+        assertEquals("오후 3:50", summary.lastLooseStoolTimeStr)
+        assertEquals("콧물", summary.latestConditionTag)
+        assertEquals("🤧", summary.latestConditionIcon)
+        assertEquals("오후 4:10", summary.latestConditionTimeStr)
+        assertTrue(summary.hasAlertConditionToday)
+        assertEquals(
+            "🍚 2회 · 🍼 1회 · 🍪 1회 · 💤 1시간 20분 · 💩 2회(묽은) · 🤧 콧물",
+            CareSummaryCalculator.formatTodaySummaryLine(summary)
+        )
+    }
+
+    @Test
+    fun formatsGoodConditionWithCompactShortLabel() {
+        val today = "2026-12-18"
+        val state = CareBoardState(
+            sleepLogs = listOf(
+                SleepLog(id = 1, durationMs = 45 * 60_000L, endStr = "오후 1:45", dateKey = today)
+            ),
+            mealLogs = listOf(
+                MealLog(id = 2, category = "식사", icon = "🍚", timeStr = "오후 12:10", dateKey = today),
+                MealLog(id = 3, category = "식사", icon = "🍚", timeStr = "오전 8:10", dateKey = today),
+                MealLog(id = 4, category = "우유", icon = "🍼", timeStr = "오전 10:00", dateKey = today)
+            ),
+            healthLogs = listOf(
+                HealthLog(id = 201, type = "condition", tag = "컨디션 좋음", icon = "😊", timeStr = "오후 2:00", dateKey = today),
+                HealthLog(id = 200, type = "bowel", subtype = "대변", icon = "💩", timeStr = "오전 11:00", dateKey = today)
+            )
+        )
+
+        val summary = CareSummaryCalculator.summarize(state, today)
+
+        assertEquals(1, summary.stoolCount)
+        assertEquals(0, summary.looseStoolCount)
+        assertEquals("컨디션 좋음", summary.latestConditionTag)
+        assertFalse(summary.hasAlertConditionToday)
+        assertEquals(
+            "🍚 2회 · 🍼 1회 · 🍪 0회 · 💤 45분 · 💩 1회 · 😊 좋음",
+            CareSummaryCalculator.formatTodaySummaryLine(summary)
+        )
+    }
+
+    @Test
+    fun preservesWebTempAndFeverMedHealthLogsWithoutDataLoss() {
+        val rawTemp = mapOf<String, Any?>(
+            "id" to 1700000000001L,
+            "type" to "temp",
+            "tempC" to 38.2,
+            "note" to "이마 뜨거움",
+            "timeMs" to 1700000000001L,
+            "timeStr" to "오후 2:10",
+            "dateKey" to "2026-12-18",
+            "who" to "엄마"
+        )
+        val rawFeverMed = mapOf<String, Any?>(
+            "id" to 1700000000002L,
+            "type" to "fever_med",
+            "medGroup" to "acetaminophen",
+            "medName" to "아세트아미노펜",
+            "dose" to "5ml",
+            "note" to "식후",
+            "timeMs" to 1700000000002L,
+            "timeStr" to "오후 2:15",
+            "dateKey" to "2026-12-18",
+            "who" to "엄마"
+        )
+        val rawBowel = mapOf<String, Any?>(
+            "id" to 1700000000003L,
+            "type" to "bowel",
+            "subtype" to "대변",
+            "icon" to "💩",
+            "note" to "",
+            "timeMs" to 1700000000003L,
+            "timeStr" to "오후 3:00",
+            "dateKey" to "2026-12-18",
+            "who" to "할머니"
+        )
+        val rawCondition = mapOf<String, Any?>(
+            "id" to 1700000000004L,
+            "type" to "condition",
+            "tag" to "콧물",
+            "icon" to "🤧",
+            "note" to "",
+            "timeMs" to 1700000000004L,
+            "timeStr" to "오후 3:20",
+            "dateKey" to "2026-12-18",
+            "who" to "할머니",
+            "futureMeta" to "preserved"
+        )
+
+        val parsedTemp = FirestoreRepository.parseHealthLog(rawTemp)
+        val serializedTemp = FirestoreRepository.healthLogToMap(parsedTemp)
+        assertEquals(rawTemp, serializedTemp)
+
+        val parsedMed = FirestoreRepository.parseHealthLog(rawFeverMed)
+        val serializedMed = FirestoreRepository.healthLogToMap(parsedMed)
+        assertEquals(rawFeverMed, serializedMed)
+
+        val parsedBowel = FirestoreRepository.parseHealthLog(rawBowel)
+        val serializedBowel = FirestoreRepository.healthLogToMap(parsedBowel)
+        assertEquals(rawBowel, serializedBowel)
+
+        val parsedCond = FirestoreRepository.parseHealthLog(rawCondition)
+        val serializedCond = FirestoreRepository.healthLogToMap(parsedCond)
+        assertEquals(rawCondition, serializedCond)
+
+        // Integer tempC from Firestore should parse cleanly as Double
+        val intTemp = FirestoreRepository.parseHealthLog(mapOf("id" to 1L, "type" to "temp", "tempC" to 38L))
+        assertEquals(38.0, intTemp.tempC ?: 0.0, 0.0001)
     }
 }

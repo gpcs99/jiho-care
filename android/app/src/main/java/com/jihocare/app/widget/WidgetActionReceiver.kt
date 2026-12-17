@@ -7,6 +7,7 @@ import android.util.Log
 import android.widget.Toast
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
+import com.jihocare.app.sync.CareNotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,31 +34,55 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         val state = FirestoreRepository.fetchBoardState(appContext)
                         prefs.saveCachedState(state)
                         JihoWidgetProvider.updateAllWidgets(appContext, state)
+                        CareNotificationHelper.updateSyncNotification(appContext, state)
                         "지호케어 상태 새로고침 완료"
                     }
                     ACTION_TOGGLE_SLEEP -> {
                         val res = FirestoreRepository.toggleSleep(appContext, role)
                         JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
                         res.toastMessage
                     }
                     ACTION_RECORD_MEAL -> {
                         val res = FirestoreRepository.recordMeal(appContext, "식사", "🍚", role)
                         JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
                         res.toastMessage
                     }
                     ACTION_RECORD_SNACK -> {
                         val res = FirestoreRepository.recordMeal(appContext, "간식·기타", "🍪", role)
                         JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
                         res.toastMessage
                     }
                     ACTION_RECORD_MILK -> {
                         val res = FirestoreRepository.recordMeal(appContext, "우유", "🍼", role)
                         JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
                         res.toastMessage
                     }
                     ACTION_RECORD_SUPPLEMENT -> {
                         val res = FirestoreRepository.recordMeal(appContext, "영양제", "🌿", role)
                         JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
+                        res.toastMessage
+                    }
+                    ACTION_RECORD_BOWEL_STOOL -> {
+                        val res = FirestoreRepository.recordBowel(appContext, "대변", "💩", role)
+                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
+                        res.toastMessage
+                    }
+                    ACTION_RECORD_BOWEL_URINE -> {
+                        val res = FirestoreRepository.recordBowel(appContext, "소변", "💧", role)
+                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
+                        res.toastMessage
+                    }
+                    ACTION_RECORD_BOWEL_LOOSE -> {
+                        val res = FirestoreRepository.recordBowel(appContext, "묽은변", "⚠️", role)
+                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
+                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
                         res.toastMessage
                     }
                     else -> null
@@ -87,5 +112,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
         const val ACTION_RECORD_SNACK = "com.jihocare.app.widget.ACTION_RECORD_SNACK"
         const val ACTION_RECORD_MILK = "com.jihocare.app.widget.ACTION_RECORD_MILK"
         const val ACTION_RECORD_SUPPLEMENT = "com.jihocare.app.widget.ACTION_RECORD_SUPPLEMENT"
+        const val ACTION_RECORD_BOWEL_STOOL = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_STOOL"
+        const val ACTION_RECORD_BOWEL_URINE = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_URINE"
+        const val ACTION_RECORD_BOWEL_LOOSE = "com.jihocare.app.widget.ACTION_RECORD_BOWEL_LOOSE"
     }
 }

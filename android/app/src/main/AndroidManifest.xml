@@ -37,6 +37,15 @@
             android:label="@string/settings_title"
             android:parentActivityName=".ui.MainActivity" />
 
+        <activity
+            android:name=".ui.ConditionPickerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.JihoCare.QuickPicker" />
+
         <receiver
             android:name=".widget.JihoWidgetProvider"
             android:exported="true"

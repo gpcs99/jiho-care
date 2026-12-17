@@ -17,6 +17,7 @@ import com.jihocare.app.data.CareSummaryCalculator
 import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.sync.CareSyncService
 import com.jihocare.app.sync.WidgetRefreshWorker
+import com.jihocare.app.ui.ConditionPickerActivity
 import com.jihocare.app.ui.MainActivity
 
 class JihoWidgetProvider : AppWidgetProvider() {
@@ -142,7 +143,15 @@ class JihoWidgetProvider : AppWidgetProvider() {
             val milkSub = summary.lastMilkTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
             views.setTextViewText(R.id.tvMilkSub, milkSub)
 
-            // 6. Column 4: Supplement Button (Highlights pending, green check when done)
+            // 6. Row 3: Bowel 3-Split One-Tap Buttons (Stool / Urine / Loose Stool)
+            val stoolSub = summary.lastStoolTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
+            views.setTextViewText(R.id.tvBowelStoolSub, stoolSub)
+            val urineSub = summary.lastUrineTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
+            views.setTextViewText(R.id.tvBowelUrineSub, urineSub)
+            val looseSub = summary.lastLooseStoolTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
+            views.setTextViewText(R.id.tvBowelLooseSub, looseSub)
+
+            // 7. Row 4 Left: Supplement Button (Highlights pending, green check when done)
             if (summary.supplementDone) {
                 views.setInt(R.id.btnSupplement, "setBackgroundResource", R.drawable.bg_btn_sup_done)
                 views.setTextViewText(R.id.tvSupLabel, "✅ 영양제")
@@ -158,7 +167,36 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.tvSupSub, Color.parseColor("#C2410C"))
             }
 
-            // 7. Click PendingIntents
+            // 8. Row 4 Right: Condition Button (Opens transparent ConditionPickerActivity)
+            val condTag = summary.latestConditionTag
+            when {
+                condTag.isNullOrBlank() -> {
+                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_idle)
+                    views.setTextViewText(R.id.tvConditionLabel, "😊 컨디션")
+                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#334155"))
+                    views.setTextViewText(R.id.tvConditionSub, "선택하기")
+                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#64748B"))
+                }
+                condTag == "컨디션 좋음" -> {
+                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_good)
+                    views.setTextViewText(R.id.tvConditionLabel, "😊 좋음")
+                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#065F46"))
+                    val condTime = summary.latestConditionTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "오늘 기록"
+                    views.setTextViewText(R.id.tvConditionSub, condTime)
+                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#047857"))
+                }
+                else -> {
+                    val condIcon = summary.latestConditionIcon.orEmpty().ifBlank { "🩺" }
+                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_alert)
+                    views.setTextViewText(R.id.tvConditionLabel, "$condIcon $condTag")
+                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#9F1239"))
+                    val condTime = summary.latestConditionTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "오늘 기록"
+                    views.setTextViewText(R.id.tvConditionSub, condTime)
+                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#BE123C"))
+                }
+            }
+
+            // 9. Click PendingIntents
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -194,6 +232,29 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 R.id.btnSupplement,
                 actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_SUPPLEMENT, 16)
             )
+            views.setOnClickPendingIntent(
+                R.id.btnBowelStool,
+                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_STOOL, 17)
+            )
+            views.setOnClickPendingIntent(
+                R.id.btnBowelUrine,
+                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_URINE, 18)
+            )
+            views.setOnClickPendingIntent(
+                R.id.btnBowelLoose,
+                actionPendingIntent(context, WidgetActionReceiver.ACTION_RECORD_BOWEL_LOOSE, 19)
+            )
+
+            val conditionPickerIntent = Intent(context, ConditionPickerActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            val conditionPickerPi = PendingIntent.getActivity(
+                context,
+                20,
+                conditionPickerIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.btnCondition, conditionPickerPi)
 
             return views
         }

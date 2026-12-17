@@ -7,7 +7,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.firestore.ListenerRegistration
@@ -49,13 +48,7 @@ class CareSyncService : Service() {
                     JihoWidgetProvider.updateAllWidgets(applicationContext, boardState)
                     CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, boardState)
                     CareNotificationHelper.maybeNotifySmartReminders(applicationContext, boardState)
-                    try {
-                        val updatedNoti = CareNotificationHelper.buildSyncNotification(applicationContext, boardState)
-                        NotificationManagerCompat.from(applicationContext)
-                            .notify(CareNotificationHelper.NOTI_ID_SYNC, updatedNoti)
-                    } catch (_: SecurityException) {
-                        // Notification permission may not be granted yet
-                    }
+                    CareNotificationHelper.updateSyncNotification(applicationContext, boardState)
                 },
                 onError = { e ->
                     Log.e(TAG, "Firestore snapshot listener error", e)

@@ -206,6 +206,116 @@ object FirestoreRepository {
         return ActionResult(true, "$icon $category 기록 완료! ($timeStr)", updatedState)
     }
 
+    suspend fun recordBowel(
+        context: Context,
+        subtype: String,
+        icon: String,
+        role: String,
+        note: String = ""
+    ): ActionResult {
+        val db = ensureInitialized(context)
+        val ref = docRef(context)
+        val nowMs = System.currentTimeMillis()
+        val timeStr = TimeUtils.getTimeStr(nowMs)
+        val todayKey = TimeUtils.getTodayKey(nowMs)
+
+        val updatedState = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val current = parseSnapshot(snap)
+
+            val newEntry = HealthLog(
+                id = nowMs,
+                type = "bowel",
+                subtype = subtype,
+                icon = icon,
+                note = note,
+                timeMs = nowMs,
+                timeStr = timeStr,
+                dateKey = todayKey,
+                who = role
+            )
+            val newHealthLogs = (listOf(newEntry) + current.healthLogs).take(MAX_LOGS)
+            val bodyText = if (note.isNotBlank()) "$timeStr · $note · $role" else "$timeStr · $role"
+            val event = CareEvent(
+                id = nowMs,
+                type = "health",
+                title = "$icon 지호 배변 ($subtype)",
+                body = bodyText,
+                who = role,
+                dateKey = todayKey
+            )
+
+            val updates = mapOf<String, Any?>(
+                "healthLogs" to newHealthLogs.map { healthLogToMap(it) },
+                "lastEvent" to eventToMap(event)
+            )
+            if (snap.exists()) {
+                tx.update(ref, updates)
+            } else {
+                tx.set(ref, updates, SetOptions.merge())
+            }
+            current.copy(healthLogs = newHealthLogs, lastEvent = event)
+        }.await()
+
+        CarePrefs(context).saveCachedState(updatedState)
+        return ActionResult(true, "$icon $subtype 기록 완료! ($timeStr)", updatedState)
+    }
+
+    suspend fun recordCondition(
+        context: Context,
+        tag: String,
+        icon: String,
+        role: String,
+        note: String = ""
+    ): ActionResult {
+        val db = ensureInitialized(context)
+        val ref = docRef(context)
+        val nowMs = System.currentTimeMillis()
+        val timeStr = TimeUtils.getTimeStr(nowMs)
+        val todayKey = TimeUtils.getTodayKey(nowMs)
+
+        val updatedState = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val current = parseSnapshot(snap)
+
+            val newEntry = HealthLog(
+                id = nowMs,
+                type = "condition",
+                tag = tag,
+                icon = icon,
+                note = note,
+                timeMs = nowMs,
+                timeStr = timeStr,
+                dateKey = todayKey,
+                who = role
+            )
+            val newHealthLogs = (listOf(newEntry) + current.healthLogs).take(MAX_LOGS)
+            val bodyText = if (note.isNotBlank()) "$timeStr · $note · $role" else "$timeStr · $role"
+            val event = CareEvent(
+                id = nowMs,
+                type = "health",
+                title = "$icon 지호 컨디션 ($tag)",
+                body = bodyText,
+                who = role,
+                dateKey = todayKey
+            )
+
+            val updates = mapOf<String, Any?>(
+                "healthLogs" to newHealthLogs.map { healthLogToMap(it) },
+                "lastEvent" to eventToMap(event)
+            )
+            if (snap.exists()) {
+                tx.update(ref, updates)
+            } else {
+                tx.set(ref, updates, SetOptions.merge())
+            }
+            current.copy(healthLogs = newHealthLogs, lastEvent = event)
+        }.await()
+
+        CarePrefs(context).saveCachedState(updatedState)
+        return ActionResult(true, "$icon $tag 기록 완료! ($timeStr)", updatedState)
+    }
+
     suspend fun recordIalimiDaycare(
         context: Context,
         parsedTimeStr: String,
@@ -339,6 +449,11 @@ object FirestoreRepository {
             )
         } ?: emptyList()
 
+        val healthLogs = (data["healthLogs"] as? List<*>)?.mapNotNull { item ->
+            val m = item as? Map<*, *> ?: return@mapNotNull null
+            parseHealthLog(m)
+        } ?: emptyList()
+
         val logs = (data["logs"] as? List<*>)?.mapNotNull { item ->
             val m = item as? Map<*, *> ?: return@mapNotNull null
             ActionLog(
@@ -373,6 +488,7 @@ object FirestoreRepository {
             sleepState = sleepState,
             sleepLogs = sleepLogs,
             mealLogs = mealLogs,
+            healthLogs = healthLogs,
             logs = logs,
             lastEvent = lastEvent,
             lastIalimiEventKey = data["lastIalimiEventKey"] as? String ?: "",
@@ -407,6 +523,82 @@ object FirestoreRepository {
         "dateKey" to l.dateKey,
         "who" to l.who
     )
+
+    private val KNOWN_HEALTH_LOG_KEYS = setOf(
+        "id", "type", "tempC", "medGroup", "medName", "dose",
+        "subtype", "tag", "icon", "note", "timeMs", "timeStr", "dateKey", "who"
+    )
+
+    internal fun parseHealthLog(m: Map<*, *>): HealthLog {
+        val extras = mutableMapOf<String, Any?>()
+        for ((k, v) in m) {
+            val key = k as? String ?: continue
+            if (key !in KNOWN_HEALTH_LOG_KEYS) {
+                extras[key] = v
+            }
+        }
+        return HealthLog(
+            id = (m["id"] as? Number)?.toLong() ?: 0L,
+            type = m["type"] as? String ?: "",
+            tempC = (m["tempC"] as? Number)?.toDouble(),
+            medGroup = m["medGroup"] as? String ?: "",
+            medName = m["medName"] as? String ?: "",
+            dose = m["dose"] as? String ?: "",
+            subtype = m["subtype"] as? String ?: "",
+            tag = m["tag"] as? String ?: "",
+            icon = m["icon"] as? String ?: "",
+            note = m["note"] as? String ?: "",
+            timeMs = (m["timeMs"] as? Number)?.toLong() ?: 0L,
+            timeStr = m["timeStr"] as? String ?: "",
+            dateKey = m["dateKey"] as? String ?: "",
+            who = m["who"] as? String ?: "",
+            extraFields = extras
+        )
+    }
+
+    internal fun healthLogToMap(l: HealthLog): Map<String, Any?> {
+        val map = linkedMapOf<String, Any?>()
+        if (l.extraFields.isNotEmpty()) {
+            map.putAll(l.extraFields)
+        }
+        map["id"] = l.id
+        map["type"] = l.type
+        when (l.type) {
+            "temp" -> {
+                if (l.tempC != null) {
+                    map["tempC"] = l.tempC
+                }
+            }
+            "fever_med" -> {
+                map["medGroup"] = l.medGroup
+                map["medName"] = l.medName
+                map["dose"] = l.dose
+            }
+            "bowel" -> {
+                map["subtype"] = l.subtype
+                map["icon"] = l.icon
+            }
+            "condition" -> {
+                map["tag"] = l.tag
+                map["icon"] = l.icon
+            }
+            else -> {
+                if (l.tempC != null) map["tempC"] = l.tempC
+                if (l.medGroup.isNotEmpty()) map["medGroup"] = l.medGroup
+                if (l.medName.isNotEmpty()) map["medName"] = l.medName
+                if (l.dose.isNotEmpty()) map["dose"] = l.dose
+                if (l.subtype.isNotEmpty()) map["subtype"] = l.subtype
+                if (l.tag.isNotEmpty()) map["tag"] = l.tag
+                if (l.icon.isNotEmpty()) map["icon"] = l.icon
+            }
+        }
+        map["note"] = l.note
+        map["timeMs"] = l.timeMs
+        map["timeStr"] = l.timeStr
+        map["dateKey"] = l.dateKey
+        map["who"] = l.who
+        return map
+    }
 
     private fun actionLogToMap(l: ActionLog) = mapOf<String, Any?>(
         "id" to l.id,

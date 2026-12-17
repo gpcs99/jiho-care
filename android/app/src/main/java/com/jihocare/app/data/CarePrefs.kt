@@ -107,6 +107,26 @@ class CarePrefs(context: Context) {
                     })
                 }
             })
+            put("healthLogs", JSONArray().apply {
+                state.healthLogs.filter { it.dateKey == todayKey }.take(30).forEach { log ->
+                    put(JSONObject().apply {
+                        put("id", log.id)
+                        put("type", log.type)
+                        put("tempC", log.tempC ?: JSONObject.NULL)
+                        put("medGroup", log.medGroup)
+                        put("medName", log.medName)
+                        put("dose", log.dose)
+                        put("subtype", log.subtype)
+                        put("tag", log.tag)
+                        put("icon", log.icon)
+                        put("note", log.note)
+                        put("timeMs", log.timeMs)
+                        put("timeStr", log.timeStr)
+                        put("dateKey", log.dateKey)
+                        put("who", log.who)
+                    })
+                }
+            })
             put("logs", JSONArray().apply {
                 state.logs.filter { it.dateKey == todayKey }.take(20).forEach { log ->
                     put(JSONObject().apply {
@@ -173,6 +193,37 @@ class CarePrefs(context: Context) {
                 }
             }
 
+            val healthLogs = mutableListOf<HealthLog>()
+            val healthArr = obj.optJSONArray("healthLogs")
+            if (healthArr != null) {
+                for (i in 0 until healthArr.length()) {
+                    val item = healthArr.optJSONObject(i) ?: continue
+                    val parsedTempC = if (!item.isNull("tempC")) {
+                        item.optDouble("tempC", Double.NaN).takeIf { !it.isNaN() }
+                    } else {
+                        null
+                    }
+                    healthLogs.add(
+                        HealthLog(
+                            id = item.optLong("id"),
+                            type = item.optString("type"),
+                            tempC = parsedTempC,
+                            medGroup = item.optString("medGroup"),
+                            medName = item.optString("medName"),
+                            dose = item.optString("dose"),
+                            subtype = item.optString("subtype"),
+                            tag = item.optString("tag"),
+                            icon = item.optString("icon"),
+                            note = item.optString("note"),
+                            timeMs = item.optLong("timeMs"),
+                            timeStr = item.optString("timeStr"),
+                            dateKey = item.optString("dateKey"),
+                            who = item.optString("who")
+                        )
+                    )
+                }
+            }
+
             val logs = mutableListOf<ActionLog>()
             val logArr = obj.optJSONArray("logs")
             if (logArr != null) {
@@ -199,6 +250,7 @@ class CarePrefs(context: Context) {
                 sleepState = sleepState,
                 sleepLogs = sleepLogs,
                 mealLogs = mealLogs,
+                healthLogs = healthLogs,
                 logs = logs
             )
         } catch (_: Exception) {
