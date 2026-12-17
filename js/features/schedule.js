@@ -1,5 +1,5 @@
 import { DAY_NAMES, MAX_LOGS } from '../config.js';
-import { appState, createEmptySchedule, getCurrentRole, now, saveState } from '../state.js';
+import { appState, createEmptySchedule, getCurrentRole, now, runBoardTransaction, saveState } from '../state.js';
 import {
   escapeHtml,
   formatDuration,
@@ -7,9 +7,10 @@ import {
   formatTimeFromDate,
   getShortRole,
   getTimeStr,
+  getTodayKey,
   toTimeInputValue
 } from '../utils.js';
-import { recalcStatusFromLogs } from './daycare.js';
+import { computeStatusFromLogs } from './daycare.js';
 
 let editingDayKey = null;
 let isBatchEditMode = false;
@@ -22,12 +23,21 @@ export function getEditingDayKey() {
   return editingDayKey;
 }
 
+export function syncCalendarMonthIfClosed() {
+  const calModal = document.getElementById('calendarModal');
+  if (!calModal || calModal.classList.contains('hidden')) {
+    calendarYear = now.getFullYear();
+    calendarMonth = now.getMonth();
+  }
+}
+
 export function renderModalDayLogs(key) {
   const container = document.getElementById('modalDayLogs');
   const countEl = document.getElementById('modalDayLogsCount');
   const dayActions = (appState.logs || []).filter(l => l.dateKey === key);
   const daySleeps = (appState.sleepLogs || []).filter(l => l.dateKey === key);
   const dayMeals = (appState.mealLogs || []).filter(l => l.dateKey === key);
+  const dayHealth = (appState.healthLogs || []).filter(l => l.dateKey === key);
 
   const items = [];
   dayActions.forEach(l => items.push(`
@@ -48,6 +58,35 @@ export function renderModalDayLogs(key) {
       <span class="text-emerald-600 shrink-0">${escapeHtml(l.who || '')} · ${escapeHtml(l.timeStr)} ✏️</span>
     </button>
   `));
+  dayHealth.forEach(l => {
+    let summaryText = '';
+    if (l.type === 'temp') {
+      const tempVal = Number.isFinite(Number(l.tempC)) ? `${Number(l.tempC).toFixed(1)}℃` : '';
+      summaryText = `🌡️ 체온 ${tempVal}${l.note ? ` (${l.note})` : ''}`;
+    } else if (l.type === 'fever_med') {
+      const dosePart = l.dose ? ` ${l.dose}` : '';
+      summaryText = `💊 해열제 ${l.medName || ''}${dosePart}${l.note ? ` (${l.note})` : ''}`;
+    } else if (l.type === 'bowel') {
+      summaryText = `${l.icon || '💩'} ${l.subtype || '배변'}${l.note ? ` (${l.note})` : ''}`;
+    } else if (l.type === 'condition') {
+      summaryText = `${l.icon || '🩺'} ${l.tag || '컨디션'}${l.note ? ` (${l.note})` : ''}`;
+    } else {
+      summaryText = `🩺 건강 기록${l.note ? ` (${l.note})` : ''}`;
+    }
+    const isFever = l.type === 'temp' && Number(l.tempC) >= 38.0;
+    const rowCls = isFever
+      ? 'bg-rose-50 text-rose-800 border border-rose-200'
+      : 'bg-pink-50/70 text-rose-900';
+    items.push(`
+      <div class="w-full ${rowCls} px-2.5 py-2 rounded-lg flex justify-between items-center gap-2">
+        <span class="font-bold truncate">${escapeHtml(summaryText)}</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-rose-500">${escapeHtml(l.who || '')} · ${escapeHtml(l.timeStr || '')}</span>
+          <button type="button" onclick="deleteHealthLog(${l.id})" class="text-rose-300 hover:text-rose-600 px-1 text-sm font-bold" title="삭제">&times;</button>
+        </div>
+      </div>
+    `);
+  });
 
   if (countEl) {
     countEl.textContent = items.length > 0 ? `(총 ${items.length}건 · 눌러서 수정)` : '';
@@ -138,19 +177,23 @@ export function saveDaySchedule() {
     note: document.getElementById('modalNote').value.trim()
   };
 
+  let changedFields;
   if (isBatchEditMode) {
-    selectedCalendarKeys.forEach(key => {
+    const targetKeys = Array.from(selectedCalendarKeys);
+    targetKeys.forEach(key => {
       appState.schedules[key] = { ...scheduleData };
     });
     selectedCalendarKeys.clear();
     calendarMultiSelect = false;
     updateCalendarMultiSelectUI();
+    changedFields = targetKeys.map(k => `schedules.${k}`);
   } else {
     appState.schedules[editingDayKey] = scheduleData;
+    changedFields = [`schedules.${editingDayKey}`];
   }
 
   closeModal();
-  saveState();
+  saveState(changedFields);
   const calModal = document.getElementById('calendarModal');
   if (calModal && !calModal.classList.contains('hidden')) {
     renderCalendar();
@@ -185,11 +228,11 @@ export function toggleDayLogAddFields() {
 export function saveDayLogAdd(e) {
   if (e) e.preventDefault();
   if (!editingDayKey) return;
+  const targetDayKey = editingDayKey;
   const type = document.getElementById('dayLogAddType').value;
   const role = getCurrentRole();
 
   if (type === 'meal') {
-    if (!appState.mealLogs) appState.mealLogs = [];
     const [category, icon] = document.getElementById('dayLogAddMealCat').value.split('|');
     const timeVal = document.getElementById('dayLogAddMealTime').value;
     const note = document.getElementById('dayLogAddMealNote').value.trim();
@@ -198,18 +241,20 @@ export function saveDayLogAdd(e) {
       const [hh, mm] = timeVal.split(':').map(Number);
       if (!isNaN(hh) && !isNaN(mm)) timeStr = formatTime24ToKo(hh, mm);
     }
-    appState.mealLogs.unshift({
+    const newEntry = {
       id: Date.now(),
       category,
       icon,
       note,
       timeStr,
-      dateKey: editingDayKey,
+      dateKey: targetDayKey,
       who: role
-    });
-    if (appState.mealLogs.length > MAX_LOGS) appState.mealLogs.pop();
+    };
+    closeDayLogAddModal();
+    runBoardTransaction((state) => ({
+      mealLogs: [newEntry, ...(state.mealLogs || [])].slice(0, MAX_LOGS)
+    }));
   } else if (type === 'sleep') {
-    if (!appState.sleepLogs) appState.sleepLogs = [];
     const startVal = document.getElementById('dayLogAddSleepStart').value;
     const endVal = document.getElementById('dayLogAddSleepEnd').value;
     if (!startVal || !endVal) {
@@ -218,12 +263,12 @@ export function saveDayLogAdd(e) {
     }
     const [sh, sm] = startVal.split(':').map(Number);
     const [eh, em] = endVal.split(':').map(Number);
-    const [y, m, d] = editingDayKey.split('-').map(Number);
+    const [y, m, d] = targetDayKey.split('-').map(Number);
     const startD = new Date(y, m - 1, d, sh, sm, 0);
     const endD = new Date(y, m - 1, d, eh, em, 0);
     if (endD < startD) endD.setDate(endD.getDate() + 1);
     const durationMs = Math.max(0, endD.getTime() - startD.getTime());
-    appState.sleepLogs.unshift({
+    const newEntry = {
       id: Date.now(),
       startTime: startD.getTime(),
       endTime: endD.getTime(),
@@ -231,12 +276,14 @@ export function saveDayLogAdd(e) {
       endStr: formatTimeFromDate(endD),
       durationMs,
       durationStr: formatDuration(durationMs),
-      dateKey: editingDayKey,
+      dateKey: targetDayKey,
       who: role
-    });
-    if (appState.sleepLogs.length > MAX_LOGS) appState.sleepLogs.pop();
+    };
+    closeDayLogAddModal();
+    runBoardTransaction((state) => ({
+      sleepLogs: [newEntry, ...(state.sleepLogs || [])].slice(0, MAX_LOGS)
+    }));
   } else if (type === 'action') {
-    if (!appState.logs) appState.logs = [];
     const baseText = document.getElementById('dayLogAddActionPreset').value;
     const timeVal = document.getElementById('dayLogAddActionTime').value;
     const memo = document.getElementById('dayLogAddActionMemo').value.trim();
@@ -246,19 +293,22 @@ export function saveDayLogAdd(e) {
       if (!isNaN(hh) && !isNaN(mm)) timeStr = formatTime24ToKo(hh, mm);
     }
     const finalText = memo ? `${baseText} (${memo})` : baseText;
-    appState.logs.unshift({
+    const newEntry = {
       id: Date.now(),
       text: finalText,
       who: role,
       time: timeStr,
-      dateKey: editingDayKey
+      dateKey: targetDayKey
+    };
+    closeDayLogAddModal();
+    runBoardTransaction((state) => {
+      const nextLogs = [newEntry, ...(state.logs || [])].slice(0, MAX_LOGS);
+      return {
+        logs: nextLogs,
+        ...computeStatusFromLogs(nextLogs)
+      };
     });
-    if (appState.logs.length > MAX_LOGS) appState.logs.pop();
-    recalcStatusFromLogs();
   }
-
-  closeDayLogAddModal();
-  saveState();
 }
 
 export function renderCalendar() {
@@ -266,7 +316,7 @@ export function renderCalendar() {
   const grid = document.getElementById('calendarGrid');
   const firstDay = new Date(calendarYear, calendarMonth, 1).getDay();
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const todayKey = getTodayKey();
 
   let html = '';
   for (let i = 0; i < firstDay; i++) {

@@ -1,60 +1,122 @@
 import { MAX_LOGS } from '../config.js';
-import { appState, emitCareEvent, getCurrentRole, saveState } from '../state.js';
+import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { showToast } from '../ui/toast.js';
 import { formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../utils.js';
 
 let editingSleepLogId = null;
+let lastSleepTs = 0;
+
+function nextSleepTs() {
+  const ts = Date.now();
+  lastSleepTs = ts > lastSleepTs ? ts : lastSleepTs + 1;
+  return lastSleepTs;
+}
+
+export function undoSleepStart(startTime) {
+  return runBoardTransaction((state) => {
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (!curSleep.isSleeping || curSleep.startTime !== startTime) return null;
+    return {
+      sleepState: { isSleeping: false, startTime: null, startStr: '' }
+    };
+  }).then((res) => {
+    if (res) {
+      showToast('방금 기록을 취소했어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
+
+export function undoSleepEnd(logId, prevStartTime, prevStartStr) {
+  return runBoardTransaction((state) => {
+    const currentLogs = state.sleepLogs || [];
+    const nextLogs = currentLogs.filter(log => log.id !== logId);
+    if (nextLogs.length === currentLogs.length) return null;
+    const nextSleepState = state.sleepState?.isSleeping
+      ? state.sleepState
+      : {
+          isSleeping: true,
+          startTime: prevStartTime,
+          startStr: prevStartStr
+        };
+    return {
+      sleepLogs: nextLogs,
+      sleepState: nextSleepState
+    };
+  }).then((res) => {
+    if (res) {
+      showToast('방금 기록을 취소했어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
 
 export function toggleSleep() {
-  if (!appState.sleepState) {
-    appState.sleepState = { isSleeping: false, startTime: null, startStr: '' };
-  }
-  if (!appState.sleepLogs) {
-    appState.sleepLogs = [];
-  }
+  const nowMs = nextSleepTs();
+  const timeStr = getTimeStr();
+  const dateKey = getTodayKey();
+  const role = getCurrentRole();
 
-  if (!appState.sleepState.isSleeping) {
-    const nowMs = Date.now();
-    const startStr = getTimeStr();
-    appState.sleepState = {
-      isSleeping: true,
-      startTime: nowMs,
-      startStr
-    };
-    const role = getCurrentRole();
-    emitCareEvent('sleep', '🌙 지호 수면 시작', `${startStr} · ${role}`, role);
-    saveState();
-  } else {
-    const endMs = Date.now();
-    const endStr = getTimeStr();
-    const startMs = appState.sleepState.startTime || endMs;
-    const startStr = appState.sleepState.startStr || endStr;
-    const durationMs = Math.max(0, endMs - startMs);
+  return runBoardTransaction((state) => {
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (!curSleep.isSleeping) {
+      return {
+        sleepState: {
+          isSleeping: true,
+          startTime: nowMs,
+          startStr: timeStr
+        },
+        lastEvent: buildCareEvent('sleep', '🌙 지호 수면 시작', `${timeStr} · ${role}`, role)
+      };
+    }
+
+    const startMs = curSleep.startTime || nowMs;
+    const startStr = curSleep.startStr || timeStr;
+    const durationMs = Math.max(0, nowMs - startMs);
     const durationStr = formatDuration(durationMs);
 
-    const role = getCurrentRole();
-    appState.sleepLogs.unshift({
-      id: endMs,
+    const newLog = {
+      id: nowMs,
       startTime: startMs,
-      endTime: endMs,
+      endTime: nowMs,
       startStr,
-      endStr,
+      endStr: timeStr,
       durationMs,
       durationStr,
-      dateKey: getTodayKey(),
+      dateKey,
       who: role
-    });
-    if (appState.sleepLogs.length > MAX_LOGS) appState.sleepLogs.pop();
+    };
 
-    appState.sleepState = { isSleeping: false, startTime: null, startStr: '' };
-    emitCareEvent('sleep', '☀️ 지호 기상', `${endStr} (${durationStr}) · ${role}`, role);
-    saveState();
-  }
+    return {
+      sleepState: { isSleeping: false, startTime: null, startStr: '' },
+      sleepLogs: [newLog, ...(state.sleepLogs || [])].slice(0, MAX_LOGS),
+      lastEvent: buildCareEvent('sleep', '☀️ 지호 기상', `${timeStr} (${durationStr}) · ${role}`, role)
+    };
+  }).then((res) => {
+    if (!res) return res;
+    if (res.sleepState?.isSleeping) {
+      const targetStartTime = res.sleepState.startTime;
+      showToast(`🌙 수면 시작 기록됨 (${res.sleepState.startStr || timeStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepStart(targetStartTime)
+      });
+    } else if (res.sleepLogs && res.sleepLogs[0]?.id === nowMs) {
+      const created = res.sleepLogs[0];
+      showToast(`☀️ 기상 기록됨 (${created.durationStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepEnd(created.id, created.startTime, created.startStr)
+      });
+    }
+    return res;
+  });
 }
 
 export function deleteSleepLog(id) {
   if (confirm('이 수면 기록을 삭제할까요?')) {
     appState.sleepLogs = (appState.sleepLogs || []).filter(log => log.id !== id);
-    saveState();
+    saveState(['sleepLogs']);
   }
 }
 
@@ -97,7 +159,7 @@ export function saveSleepEdit() {
     appState.sleepState.startTime = base.getTime();
     appState.sleepState.startStr = formatTimeFromDate(base);
     closeSleepEditModal();
-    saveState();
+    saveState(['sleepState']);
     return;
   }
 
@@ -122,5 +184,5 @@ export function saveSleepEdit() {
   log.durationStr = formatDuration(log.durationMs);
 
   closeSleepEditModal();
-  saveState();
+  saveState(['sleepLogs']);
 }

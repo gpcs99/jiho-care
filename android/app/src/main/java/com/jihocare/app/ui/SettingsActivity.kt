@@ -60,6 +60,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var etChildName: EditText
     private lateinit var etDebounceMin: EditText
     private lateinit var switchFamilyNoti: MaterialSwitch
+    private lateinit var switchSmartReminders: MaterialSwitch
     private lateinit var etWebUrl: EditText
     private lateinit var tvAppVersion: TextView
     private lateinit var btnCheckUpdate: Button
@@ -95,6 +96,7 @@ class SettingsActivity : AppCompatActivity() {
         etChildName = findViewById(R.id.etChildName)
         etDebounceMin = findViewById(R.id.etDebounceMin)
         switchFamilyNoti = findViewById(R.id.switchFamilyNoti)
+        switchSmartReminders = findViewById(R.id.switchSmartReminders)
         etWebUrl = findViewById(R.id.etWebUrl)
         tvAppVersion = findViewById(R.id.tvAppVersion)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
@@ -171,6 +173,7 @@ class SettingsActivity : AppCompatActivity() {
         etChildName.setText(prefs.childName)
         etDebounceMin.setText(prefs.debounceMinutes.toString())
         switchFamilyNoti.isChecked = prefs.familyNotificationsEnabled
+        switchSmartReminders.isChecked = prefs.smartRemindersEnabled
         etWebUrl.setText(prefs.webUrl)
     }
 
@@ -281,6 +284,7 @@ class SettingsActivity : AppCompatActivity() {
         prefs.childName = etChildName.text.toString()
         prefs.debounceMinutes = etDebounceMin.text.toString().toIntOrNull() ?: 20
         prefs.familyNotificationsEnabled = switchFamilyNoti.isChecked
+        prefs.smartRemindersEnabled = switchSmartReminders.isChecked
 
         val rawUrl = etWebUrl.text.toString().trim()
         prefs.webUrl = if (rawUrl.isNotBlank() && !rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {

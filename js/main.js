@@ -3,9 +3,19 @@ import {
   closeChecklistEditModal,
   deleteCheck,
   openChecklistEditModal,
+  resetRecurringChecklistIfNeeded,
   saveChecklistEdit,
-  toggleCheck
+  setChecklistRepeatType,
+  toggleCheck,
+  toggleChecklistRepeatDay
 } from './features/checklist.js';
+import {
+  deleteHealthLog,
+  recordBowel,
+  recordCondition,
+  recordFeverMed,
+  recordTemperature
+} from './features/health.js';
 import {
   clearLogs,
   closeActionLogEditModal,
@@ -37,6 +47,7 @@ import {
   openEditModal,
   saveDayLogAdd,
   saveDaySchedule,
+  syncCalendarMonthIfClosed,
   toggleCalendarDateSelection,
   toggleCalendarMultiSelect,
   toggleDayLogAddFields,
@@ -51,25 +62,60 @@ import {
   toggleSleep
 } from './features/sleep.js';
 import { configureGeminiKey, startVoiceInput } from './features/voice.js';
-import { appState, getCurrentRole, initSync, isWeekend, setRole, todayStr } from './state.js';
-import { jumpToSection, setSectionOpen, toggleSection } from './ui/accordion.js';
+import { appState, getCurrentRole, initSync, isWeekend, refreshDateContext, setRole, todayStr } from './state.js';
+import { jumpToSection, setSectionOpen, syncNavActiveStates, toggleSection } from './ui/accordion.js';
 import { mountModals } from './ui/modals.js';
-import { renderAll, setMealViewMode, togglePastLogs } from './ui/render.js';
+import {
+  renderAll,
+  renderHealthSection,
+  resetMealFilters,
+  setMealCategoryFilter,
+  setMealSearchQuery,
+  setMealViewMode,
+  togglePastLogs
+} from './ui/render.js';
 import { formatDuration } from './utils.js';
 
 // 1. 모달 마크업 마운트
 mountModals();
 
-// 2. 상단 날짜 및 주말 라벨 초기화
-document.getElementById('todayDateText').textContent = todayStr;
-if (isWeekend) {
-  document.getElementById('weekBoardTitle').textContent = '📅 다음 주 등·하원 & 방문 일정';
-  document.getElementById('targetDayLabel1').textContent = '다음 주 월요일 등원';
-  document.getElementById('targetDayLabel2').textContent = '다음 주 월요일 하원';
+// 2. 상단 날짜 및 주말 라벨 초기화 / 자정 롤오버 동기화
+function syncDateHeaderUI() {
+  const todayDateEl = document.getElementById('todayDateText');
+  if (todayDateEl) todayDateEl.textContent = todayStr;
+
+  const weekBoardTitleEl = document.getElementById('weekBoardTitle');
+  if (weekBoardTitleEl) {
+    weekBoardTitleEl.textContent = isWeekend
+      ? '📅 다음 주 등·하원 & 방문 일정'
+      : '📅 주간 등·하원 & 방문 일정';
+  }
+
+  const targetDayLabel1El = document.getElementById('targetDayLabel1');
+  if (targetDayLabel1El) {
+    targetDayLabel1El.textContent = isWeekend ? '다음 주 월요일 등원' : '오늘 등원 담당';
+  }
+
+  const targetDayLabel2El = document.getElementById('targetDayLabel2');
+  if (targetDayLabel2El) {
+    targetDayLabel2El.textContent = isWeekend ? '다음 주 월요일 하원' : '오늘 하원 담당';
+  }
 }
 
-// 3. 역할 초기화
+function checkAndHandleDateRollover() {
+  if (refreshDateContext()) {
+    syncDateHeaderUI();
+    syncCalendarMonthIfClosed();
+    resetRecurringChecklistIfNeeded();
+    renderAll();
+  }
+}
+
+syncDateHeaderUI();
+
+// 3. 역할 초기화 및 빠른 이동 바 활성 상태 동기화
 setRole(getCurrentRole());
+syncNavActiveStates();
 
 // 4. HTML 인라인 이벤트용 전역 핸들러 등록
 Object.assign(window, {
@@ -103,6 +149,13 @@ Object.assign(window, {
   closeChecklistEditModal,
   saveChecklistEdit,
   deleteCheck,
+  setChecklistRepeatType,
+  toggleChecklistRepeatDay,
+  recordTemperature,
+  recordFeverMed,
+  recordBowel,
+  recordCondition,
+  deleteHealthLog,
   startVoiceInput,
   configureGeminiKey,
   openEditModal,
@@ -122,18 +175,32 @@ Object.assign(window, {
   clearCalendarSelection,
   toggleCalendarDateSelection,
   setMealViewMode,
+  setMealCategoryFilter,
+  setMealSearchQuery,
+  resetMealFilters,
   togglePastLogs
 });
 
 // 5. Firebase / 로컬 동기화 시작
-initSync(renderAll);
+initSync(renderAll, () => {
+  resetRecurringChecklistIfNeeded();
+});
 
-// 6. 수면 중 경과 시간 30초마다 갱신
+// 6. 자정 날짜 롤오버 및 수면 중 경과 시간 · 해열제 교차복용 카운트다운 갱신
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkAndHandleDateRollover();
+});
+
 setInterval(() => {
+  checkAndHandleDateRollover();
   if (appState.sleepState && appState.sleepState.isSleeping) {
     const elapsedMs = Math.max(0, Date.now() - (appState.sleepState.startTime || Date.now()));
     const el = document.getElementById('sleepElapsedText');
     if (el) el.textContent = `${formatDuration(elapsedMs)} 경과`;
+  }
+  const feverBox = document.getElementById('feverMedStatusBox');
+  if (feverBox && !feverBox.classList.contains('hidden')) {
+    renderHealthSection();
   }
 }, 30000);
 

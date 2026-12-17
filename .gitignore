@@ -1,0 +1,13 @@
+# Local AI collaboration workspace
+.ai/
+
+# Signing keys & local backups
+backup/
+*.jks
+*.keystore
+
+# Android local build artifacts
+android/local.properties
+android/.gradle/
+android/app/build/
+.DS_Store

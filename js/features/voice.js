@@ -1,8 +1,38 @@
 import { appState, getCurrentRole, saveState, weekDates } from '../state.js';
-import { parseVoiceTime } from '../utils.js';
+import { showToast } from '../ui/toast.js';
+import { formatTime24ToKo, parseVoiceTime } from '../utils.js';
 import { extractOutingMemo, recordAction, toggleDaycare, toggleOuting } from './daycare.js';
+import { recordBowel, recordTemperature } from './health.js';
 import { recordMealWithNote } from './meal.js';
 import { toggleSleep } from './sleep.js';
+
+export function normalizeVoiceTime(rawTime) {
+  if (typeof rawTime !== 'string') return '';
+  const trimmed = rawTime.trim();
+  if (!trimmed) return '';
+
+  const mKo = trimmed.match(/^(오전|오후)\s*(\d{1,2}):(\d{2})$/);
+  if (mKo) {
+    const h12 = Number(mKo[2]);
+    const mm = Number(mKo[3]);
+    if (h12 >= 1 && h12 <= 12 && mm >= 0 && mm <= 59) {
+      return `${mKo[1]} ${h12}:${mKo[3]}`;
+    }
+    return '';
+  }
+
+  const m24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (m24) {
+    const hh = Number(m24[1]);
+    const mm = Number(m24[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return formatTime24ToKo(hh, mm);
+    }
+    return '';
+  }
+
+  return parseVoiceTime(trimmed) || '';
+}
 
 export function handleVoiceTranscript(rawText) {
   const text = rawText.trim();
@@ -20,8 +50,8 @@ export function handleVoiceTranscript(rawText) {
       if (/휴원/.test(text)) sched.isHoliday = true;
       if (/부모님\s*방문|조부모님\s*방문|방문/.test(text)) sched.parentStay = true;
       sched.note = sched.note ? `${sched.note} / ${text}` : text;
-      saveState();
-      alert(`${targetDayChar}요일 일정에 반영되었습니다:\n"${text}"`);
+      saveState([`schedules.${targetWeekDay.key}`]);
+      showToast(`${targetDayChar}요일 일정에 반영됨: ${text}`, { type: 'success', durationMs: 5000 });
       return;
     }
   }
@@ -56,8 +86,7 @@ export function handleVoiceTranscript(rawText) {
     if (!appState.isOuting) {
       toggleOuting(memo);
     } else if (memo) {
-      appState.outingMemo = memo;
-      recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️');
+      recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo });
     }
     return;
   }
@@ -85,18 +114,35 @@ export function handleVoiceTranscript(rawText) {
     return;
   }
 
+  // 4-1. 체온 · 배변 (기존 식사·약류 판별 순서 유지 후 검사)
+  const tempMatch = text.match(/체온\s*(\d{2}(?:\.\d)?)/);
+  if (tempMatch) {
+    recordTemperature(parseFloat(tempMatch[1]), { note: text, whoSuffix: '(음성)' });
+    return;
+  }
+  if (/대변|응가|똥/.test(text)) {
+    recordBowel('대변', '💩', { note: text, whoSuffix: '(음성)' });
+    return;
+  }
+  if (/소변|쉬야/.test(text)) {
+    recordBowel('소변', '💧', { note: text, whoSuffix: '(음성)' });
+    return;
+  }
+
   // 5. 그 외 일반 메모는 공지 & 준비물 체크리스트에 등록
+  if (!appState.checklist) appState.checklist = [];
   appState.checklist.unshift({
     id: Date.now(),
     text,
     done: false,
     author: `${getCurrentRole()}(음성)`
   });
-  saveState();
+  saveState(['checklist']);
+  showToast(`📋 준비물 메모 등록됨: ${text}`, { type: 'success', durationMs: 4000 });
 }
 
 const GEMINI_KEY_STORAGE = 'jiho_gemini_api_key';
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const MAX_RECORDING_MS = 60000;
 
 let activeRecorder = null;
@@ -114,13 +160,13 @@ export function configureGeminiKey() {
   if (trimmed) {
     appState.geminiApiKey = trimmed;
     localStorage.setItem(GEMINI_KEY_STORAGE, trimmed);
-    saveState();
-    alert('Gemini API 키가 저장되었습니다. 모든 기기(가족)에 자동 공유됩니다.');
+    saveState(['geminiApiKey']);
+    showToast('Gemini API 키가 저장되었습니다. 모든 기기(가족)에 자동 공유됩니다.', { type: 'success', durationMs: 4500 });
   } else {
     delete appState.geminiApiKey;
     localStorage.removeItem(GEMINI_KEY_STORAGE);
-    saveState();
-    alert('Gemini API 키가 삭제되었습니다. 기본 브라우저 음성 인식으로 동작합니다.');
+    saveState(['geminiApiKey']);
+    showToast('Gemini API 키가 삭제되었습니다. 기본 브라우저 음성 인식으로 동작합니다.', { type: 'info', durationMs: 4500 });
   }
 }
 
@@ -173,70 +219,89 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 출력: [{"type":"schedule","day":"수","extendedCare":true},{"type":"checklist","text":"물티슈 챙기기"}]
 </examples>`;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }]
-        },
-        contents: [
-          {
-            parts: [
-              { inlineData: { mimeType, data: base64Audio } }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'checklist'] },
-                day: { type: 'STRING', enum: ['월', '화', '수', '목', '금', '토', '일'] },
-                extendedCare: { type: 'BOOLEAN' },
-                parentVacation: { type: 'BOOLEAN' },
-                isHoliday: { type: 'BOOLEAN' },
-                parentStay: { type: 'BOOLEAN' },
-                note: { type: 'STRING' },
-                action: { type: 'STRING', enum: ['start', 'end', 'drop_off', 'pick_up'] },
-                memo: { type: 'STRING' },
-                category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
-                time: { type: 'STRING' },
-                text: { type: 'STRING' }
-              },
-              required: ['type']
-            }
-          }
+  const requestBody = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: systemPrompt }]
+    },
+    contents: [
+      {
+        parts: [
+          { inlineData: { mimeType, data: base64Audio } }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'checklist'] },
+            day: { type: 'STRING', enum: ['월', '화', '수', '목', '금', '토', '일'] },
+            extendedCare: { type: 'BOOLEAN' },
+            parentVacation: { type: 'BOOLEAN' },
+            isHoliday: { type: 'BOOLEAN' },
+            parentStay: { type: 'BOOLEAN' },
+            note: { type: 'STRING' },
+            action: { type: 'STRING', enum: ['start', 'end', 'drop_off', 'pick_up'] },
+            memo: { type: 'STRING' },
+            category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
+            time: { type: 'STRING' },
+            text: { type: 'STRING' }
+          },
+          required: ['type']
         }
-      })
+      }
     }
-  );
+  });
 
-  if (!response.ok) {
-    let detail = '';
-    try {
-      const errJson = await response.json();
-      detail = errJson?.error?.message || '';
-    } catch (_) {}
-    throw new Error(`Gemini API error: ${response.status}${detail ? ` (${detail})` : ''}`);
+  let lastError = null;
+  for (let i = 0; i < GEMINI_MODELS.length; i++) {
+    const model = GEMINI_MODELS[i];
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody
+      }
+    );
+
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const errJson = await response.json();
+        detail = errJson?.error?.message || '';
+      } catch (_) {}
+      const err = new Error(`Gemini API error: ${response.status}${detail ? ` (${detail})` : ''}`);
+      lastError = err;
+      const isModelUnsupported =
+        response.status === 404 ||
+        /not found|not supported|unsupported|deprecated|unknown model/i.test(detail);
+      if (isModelUnsupported && i < GEMINI_MODELS.length - 1) {
+        console.warn(`Gemini 모델(${model}) 미지원(${response.status}), 폴백 모델(${GEMINI_MODELS[i + 1]})로 재시도합니다.`);
+        continue;
+      }
+      throw err;
+    }
+
+    const data = await response.json();
+    const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawJson) throw new Error('Empty Gemini response');
+
+    const actions = JSON.parse(rawJson);
+    return Array.isArray(actions) ? actions : [actions];
   }
 
-  const data = await response.json();
-  const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawJson) throw new Error('Empty Gemini response');
-
-  const actions = JSON.parse(rawJson);
-  return Array.isArray(actions) ? actions : [actions];
+  throw lastError || new Error('Gemini API error');
 }
 
-function applyGeminiActions(actions) {
+async function applyGeminiActions(actions) {
   const summaries = [];
+  const txPromises = [];
+  let hasNonTxAction = false;
 
   for (const act of actions) {
     if (!act || !act.type) continue;
@@ -250,18 +315,19 @@ function applyGeminiActions(actions) {
         if (act.isHoliday) sched.isHoliday = true;
         if (act.parentStay) sched.parentStay = true;
         if (act.note) sched.note = sched.note ? `${sched.note} / ${act.note}` : act.note;
-        saveState();
+        saveState([`schedules.${targetWeekDay.key}`]);
         summaries.push(`${act.day}요일 일정`);
+        hasNonTxAction = true;
       }
       continue;
     }
 
     if (act.type === 'sleep') {
       if (act.action === 'start' && !appState.sleepState?.isSleeping) {
-        toggleSleep();
+        txPromises.push(toggleSleep());
         summaries.push('수면 시작');
       } else if (act.action === 'end' && appState.sleepState?.isSleeping) {
-        toggleSleep();
+        txPromises.push(toggleSleep());
         summaries.push('수면 끝');
       }
       continue;
@@ -269,10 +335,10 @@ function applyGeminiActions(actions) {
 
     if (act.type === 'daycare') {
       if (act.action === 'drop_off' && !appState.isAtDaycare) {
-        toggleDaycare();
+        txPromises.push(toggleDaycare());
         summaries.push('등원');
       } else if (act.action === 'pick_up' && appState.isAtDaycare) {
-        toggleDaycare();
+        txPromises.push(toggleDaycare());
         summaries.push('하원');
       }
       continue;
@@ -281,16 +347,15 @@ function applyGeminiActions(actions) {
     if (act.type === 'outing') {
       if (act.action === 'end') {
         if (appState.isOuting) {
-          toggleOuting();
+          txPromises.push(toggleOuting());
           summaries.push('외출 복귀');
         }
       } else if (act.action === 'start') {
         const memo = act.memo || '';
         if (!appState.isOuting) {
-          toggleOuting(memo);
+          txPromises.push(toggleOuting(memo));
         } else if (memo) {
-          appState.outingMemo = memo;
-          recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️');
+          txPromises.push(recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo }));
         }
         summaries.push('외출');
       }
@@ -306,34 +371,41 @@ function applyGeminiActions(actions) {
         '식사': '🍚'
       };
       const category = iconMap[act.category] ? act.category : '식사';
-      recordMealWithNote(category, iconMap[category], act.note || category, act.time || '');
+      const normalizedTime = normalizeVoiceTime(act.time);
+      txPromises.push(recordMealWithNote(category, iconMap[category], act.note || category, normalizedTime));
       summaries.push(`${category}(${act.note || '기록'})`);
       continue;
     }
 
     if (act.type === 'checklist' && act.text) {
+      if (!appState.checklist) appState.checklist = [];
       appState.checklist.unshift({
         id: Date.now() + Math.floor(Math.random() * 1000),
         text: act.text,
         done: false,
         author: `${getCurrentRole()}(AI음성)`
       });
-      saveState();
+      saveState(['checklist']);
       summaries.push(`체크리스트: ${act.text}`);
+      hasNonTxAction = true;
     }
   }
 
   if (summaries.length > 0) {
-    alert(`AI 음성 기록 완료:\n• ${summaries.join('\n• ')}`);
+    const results = txPromises.length > 0 ? await Promise.all(txPromises) : [];
+    const anyCommitted = hasNonTxAction || results.some(Boolean);
+    if (anyCommitted) {
+      showToast(`AI 음성 기록 완료: ${summaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
+    }
   } else {
-    alert('음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.');
+    showToast('음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.', { type: 'info', durationMs: 4500 });
   }
 }
 
 function startWebSpeechFallback() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    alert('현재 브라우저에서는 음성 인식을 지원하지 않습니다. 스마트폰 크롬 또는 사파리에서 이용해 주세요.');
+    showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. 스마트폰 크롬 또는 사파리에서 이용해 주세요.', { type: 'error', durationMs: 5000 });
     return;
   }
   const recognition = new SpeechRecognition();
@@ -348,7 +420,7 @@ function startWebSpeechFallback() {
   };
 
   recognition.onerror = () => {
-    alert('음성을 인식하지 못했습니다. 다시 한 번 말씀해 주세요.');
+    showToast('음성을 인식하지 못했습니다. 다시 한 번 말씀해 주세요.', { type: 'error', durationMs: 4500 });
   };
 
   recognition.onend = () => {
@@ -396,10 +468,10 @@ export async function startVoiceInput() {
       try {
         const audioBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
         const actions = await analyzeAudioWithGemini(audioBlob, apiKey);
-        applyGeminiActions(actions);
+        await applyGeminiActions(actions);
       } catch (err) {
         console.warn('Gemini 음성 분석 실패, 기본 음성 인식으로 전환합니다:', err);
-        alert(`AI 분석에 실패하여 기본 음성 인식으로 전환합니다.\n사유: ${err?.message || '알 수 없는 오류'}\n\n다시 말씀해 주세요.`);
+        showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${err?.message || '알 수 없는 오류'})`, { type: 'error', durationMs: 5000 });
         startWebSpeechFallback();
         return;
       }

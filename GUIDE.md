@@ -51,14 +51,14 @@ jiho-care/
 
 ## 4. AI 음성 입력 설정 (Gemini API)
 - 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`)에 저장해 사용할 수 있습니다.
-- 키가 등록되면 최대 60초 녹음 후 `gemini-3.5-flash-lite` 모델로 복합 지시를 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
+- 키가 등록되면 최대 60초 녹음 후 `gemini-2.5-flash-lite` 모델(미지원·404 시 `gemini-2.5-flash` 자동 폴백)로 복합 지시를 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
 
 ## 5. 안드로이드 동반 앱 (`android/`)
 - **주요 기능:**
-  - **5x4 초대형 큰글씨 홈 화면 위젯:** 어르신도 한눈에 볼 수 있는 3단 초대형 버튼(1단: 수면·식사 / 2단: 간식·우유 / 3단: 영양제 전체 폭 배너) + 자동 크기 조절 글씨·아이콘 + 실시간 수면 경과 타이머·오늘 요약(가로·세로 크기 조절 지원)
+  - **5x4 초대형 큰글씨 홈 화면 위젯:** 어르신도 한눈에 볼 수 있는 3단 초대형 버튼(1단: 수면·식사 / 2단: 간식·우유 / 3단: 영양제 전체 폭 배너) + 자동 크기 조절 글씨·아이콘 + 실시간 수면 경과 타이머·오늘 요약(`🍚 밥 · 🍼 우유 · 🍪 간식 · 💤 수면시간`, 가로·세로 크기 조절 지원)
   - **아이알리미 자동 감지 & 가족 푸시 알림:** 어린이집 등·하원 알림 자동 기록 및 가족 간 실시간 알림
   - **앱 내 자동 업데이트 (In-App Updater):** 앱 실행 시 GitHub Releases 최신 `version.json` 자동 조회 → 새 버전 팝업 → `[지금 업데이트]` 1탭 다운로드 및 설치(`FileProvider`). 설정 화면 하단에서 현재 버전 확인 및 **`🔄 최신 버전 확인`** 수동 실행 가능
-  - **웹 보드 내장:** 기존 웹 UI를 APK 내부 assets에 번들링해 `WebView`로 바로 표시
+  - **웹 보드 내장 & 시스템 바 대응:** 기존 웹 UI를 APK 내부 assets에 번들링해 `WebView`로 바로 표시하며, Android 15+ Edge-to-Edge 환경에서 상단 상태바(알림창·컷아웃)·하단 내비게이션 바·키보드 여백(`WindowInsets`)을 자동 반영
 - **APK 자동 빌드 & 릴리즈:**
   - `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 단위 테스트 실행 후 `versionCode`(`100 + GITHUB_RUN_NUMBER`)·`versionName`(`1.0.${GITHUB_RUN_NUMBER}`)이 자동 증가된 APK를 빌드해 **GitHub Releases (latest)**에 `jiho-care-android.apk`와 `version.json`을 자동 업로드합니다.
   - **고정 서명 키 Secrets (필수):** 기존 앱 위에 덮어쓰기 자동 업데이트가 동작하려면 저장소 `Settings → Secrets and variables → Actions`에 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` 4개가 등록되어 있어야 합니다(저장소는 Public 유지).

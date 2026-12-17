@@ -1,6 +1,9 @@
-export function getTodayKey() {
-  const d = new Date();
+export function buildDateKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function getTodayKey() {
+  return buildDateKey(new Date());
 }
 
 export function getTimeStr() {

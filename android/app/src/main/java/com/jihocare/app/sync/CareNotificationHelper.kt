@@ -16,7 +16,9 @@ import com.jihocare.app.R
 import com.jihocare.app.data.CareBoardState
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.CareSummaryCalculator
+import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.ui.MainActivity
+import java.util.Calendar
 import kotlin.math.abs
 
 object CareNotificationHelper {
@@ -24,6 +26,8 @@ object CareNotificationHelper {
     const val CHANNEL_ALERTS = "jiho_care_alerts"
     const val CHANNEL_SYNC = "jiho_care_sync"
     const val NOTI_ID_SYNC = 1001
+    const val NOTI_ID_REMINDER_SUPPLEMENT = 1101
+    const val NOTI_ID_REMINDER_SLEEP = 1102
     private const val FRESH_EVENT_WINDOW_MS = 10 * 60_000L
 
     fun ensureChannels(context: Context) {
@@ -148,5 +152,81 @@ object CareNotificationHelper {
 
         val notiId = (event.id % Int.MAX_VALUE).toInt().coerceAtLeast(2000)
         NotificationManagerCompat.from(context).notify(notiId, notification)
+    }
+
+    fun maybeNotifySmartReminders(context: Context, state: CareBoardState) {
+        val prefs = CarePrefs(context)
+        if (!prefs.smartRemindersEnabled) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val todayKey = TimeUtils.getTodayKey(nowMs)
+        val hourOfDay = cal.get(Calendar.HOUR_OF_DAY)
+
+        val decision = SmartReminderEvaluator.evaluate(
+            state = state,
+            nowMs = nowMs,
+            todayKey = todayKey,
+            hourOfDay = hourOfDay,
+            lastSupplementReminderDateKey = prefs.lastSupplementReminderDateKey,
+            lastSleepReminderStartTime = prefs.lastSleepReminderStartTime
+        )
+
+        if (!decision.sendSupplementReminder && !decision.sendSleepReminder) return
+
+        ensureChannels(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val nm = NotificationManagerCompat.from(context)
+
+        if (decision.sendSupplementReminder) {
+            val pi = PendingIntent.getActivity(
+                context,
+                301,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("🌿 오늘 지호 영양제 확인")
+                .setContentText("아직 오늘 유산균·영양제 기록이 없어요. 복용했다면 기록해 주세요.")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .build()
+            nm.notify(NOTI_ID_REMINDER_SUPPLEMENT, notification)
+            prefs.lastSupplementReminderDateKey = todayKey
+        }
+
+        if (decision.sendSleepReminder) {
+            val elapsedStr = TimeUtils.formatDuration(decision.sleepElapsedMs)
+            val pi = PendingIntent.getActivity(
+                context,
+                302,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("⏰ 수면 기록이 ${elapsedStr}째 진행 중이에요")
+                .setContentText("지호가 이미 일어났다면 수면 끝 버튼을 눌러주세요.")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .build()
+            nm.notify(NOTI_ID_REMINDER_SLEEP, notification)
+            state.sleepState.startTime?.let { prefs.lastSleepReminderStartTime = it }
+        }
     }
 }

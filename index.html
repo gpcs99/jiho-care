@@ -41,12 +41,14 @@
       </div>
 
       <!-- 상단 빠른 이동 바 -->
-      <nav class="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="섹션 바로가기">
-        <button type="button" onclick="jumpToSection('sec-checklist')" class="btn-press shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full text-xs font-extrabold">📋 준비물</button>
-        <button type="button" onclick="jumpToSection('sec-daycare')" class="btn-press shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🎒 등·하원</button>
-        <button type="button" onclick="jumpToSection('sec-sleep')" class="btn-press shrink-0 bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🌙 수면</button>
-        <button type="button" onclick="jumpToSection('sec-meal')" class="btn-press shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-extrabold">🍚 식사·약</button>
-        <button type="button" onclick="jumpToSection('sec-schedule')" class="btn-press shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full text-xs font-extrabold">📅 일정·달력</button>
+      <nav class="mt-2.5 flex items-center gap-1.5 overflow-x-auto py-1 px-0.5" aria-label="섹션 바로가기">
+        <button type="button" data-section-target="sec-checklist" onclick="jumpToSection('sec-checklist')" class="btn-press shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">📋 준비물</button>
+        <button type="button" data-section-target="sec-daycare" onclick="jumpToSection('sec-daycare')" class="btn-press shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🎒 등·하원</button>
+        <button type="button" data-section-target="sec-sleep" onclick="jumpToSection('sec-sleep')" class="btn-press shrink-0 bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🌙 수면</button>
+        <button type="button" data-section-target="sec-meal" onclick="jumpToSection('sec-meal')" class="btn-press shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🍚 식사·약</button>
+        <button type="button" data-section-target="sec-health" onclick="jumpToSection('sec-health')" class="btn-press shrink-0 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🩺 건강</button>
+        <button type="button" data-section-target="sec-schedule" onclick="jumpToSection('sec-schedule')" class="btn-press shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">📅 일정·달력</button>
+        <button type="button" data-section-target="sec-report" onclick="jumpToSection('sec-report')" class="btn-press shrink-0 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">📊 리포트</button>
       </nav>
     </div>
   </header>
@@ -72,6 +74,9 @@
           <div id="todayPickup" class="text-lg font-extrabold flex items-center gap-1.5">-</div>
         </div>
       </div>
+
+      <!-- 오늘의 돌봄 요약 칩 -->
+      <div id="todayCareStats" class="mt-3 flex flex-wrap gap-1.5" aria-label="오늘의 돌봄 요약"></div>
     </section>
 
     <!-- 3. 부모님 전용 '음성 & 한줄 메모' 카드 -->
@@ -94,18 +99,38 @@
 
     <!-- 4. 공지 & 지호 준비물 체크리스트 -->
     <section id="sec-checklist" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
-      <button type="button" onclick="toggleSection('sec-checklist')" class="w-full flex items-center justify-between text-left">
+      <button type="button" onclick="toggleSection('sec-checklist')" class="w-full flex items-center justify-between gap-2 text-left">
         <h2 class="text-base font-extrabold text-slate-800">📋 공지 & 지호 준비물</h2>
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-slate-400">체크=완료 · 글씨=수정</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="hidden sm:inline text-xs text-slate-400">체크=완료 · 글씨=수정</span>
+          <span id="checklistPendingBadge" class="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full"></span>
           <span id="sec-checklist-chevron" class="text-slate-400 text-sm font-bold transition-transform">▾</span>
         </div>
       </button>
 
       <div id="sec-checklist-body" class="mt-3">
-        <form onsubmit="addChecklistItem(event)" class="flex gap-2 mb-3">
-          <input type="text" id="memoInput" placeholder="예: 수요일 낮잠이불 보내기" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-indigo-500" />
-          <button type="submit" class="btn-press bg-indigo-600 text-white font-bold px-4 rounded-xl text-sm shrink-0">등록</button>
+        <form onsubmit="addChecklistItem(event)" class="space-y-2 mb-3">
+          <div class="flex gap-2">
+            <input type="text" id="memoInput" placeholder="예: 수요일 낮잠이불 보내기" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:border-indigo-500" />
+            <button type="submit" class="btn-press bg-indigo-600 text-white font-bold px-4 rounded-xl text-sm shrink-0">등록</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-500 mr-0.5">🔁 반복:</span>
+            <div id="checklistRepeatType" class="inline-flex items-center gap-1">
+              <button type="button" data-repeat-type="none" onclick="setChecklistRepeatType('none', false)" aria-pressed="true" class="btn-press px-2.5 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white border border-indigo-600 transition">1회성</button>
+              <button type="button" data-repeat-type="daily" onclick="setChecklistRepeatType('daily', false)" aria-pressed="false" class="btn-press px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 transition">매일</button>
+              <button type="button" data-repeat-type="weekly" onclick="setChecklistRepeatType('weekly', false)" aria-pressed="false" class="btn-press px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 transition">요일 지정</button>
+            </div>
+          </div>
+          <div id="checklistRepeatDays" class="hidden flex items-center gap-1.5 pt-0.5">
+            <button type="button" data-repeat-day="1" onclick="toggleChecklistRepeatDay(1, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">월</button>
+            <button type="button" data-repeat-day="2" onclick="toggleChecklistRepeatDay(2, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">화</button>
+            <button type="button" data-repeat-day="3" onclick="toggleChecklistRepeatDay(3, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">수</button>
+            <button type="button" data-repeat-day="4" onclick="toggleChecklistRepeatDay(4, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">목</button>
+            <button type="button" data-repeat-day="5" onclick="toggleChecklistRepeatDay(5, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">금</button>
+            <button type="button" data-repeat-day="6" onclick="toggleChecklistRepeatDay(6, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">토</button>
+            <button type="button" data-repeat-day="0" onclick="toggleChecklistRepeatDay(0, false)" aria-pressed="false" class="btn-press w-8 h-8 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">일</button>
+          </div>
         </form>
 
         <ul id="checklistContainer" class="space-y-2"></ul>
@@ -114,12 +139,15 @@
 
     <!-- 5. 원터치 알림 버튼 -->
     <section id="sec-daycare" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
-      <button type="button" onclick="toggleSection('sec-daycare')" class="w-full flex items-center justify-between text-left">
-        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
-          <span>👆 터치 한 번으로 바로 알리기</span>
-          <span class="text-xs font-normal text-slate-400">누르면 즉시 기록</span>
+      <button type="button" onclick="toggleSection('sec-daycare')" class="w-full flex items-center justify-between gap-2 text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2 min-w-0">
+          <span class="truncate">👆 터치 한 번으로 바로 알리기</span>
+          <span class="hidden sm:inline text-xs font-normal text-slate-400 shrink-0">누르면 즉시 기록</span>
         </h2>
-        <span id="sec-daycare-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="daycareHeaderBadge" class="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">대기 중</span>
+          <span id="sec-daycare-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        </div>
       </button>
       <div id="sec-daycare-body" class="hidden mt-3">
       <div class="grid grid-cols-1 gap-2.5">
@@ -241,10 +269,97 @@
             <button type="button" id="mealViewCategoryBtn" onclick="setMealViewMode('category')" class="px-2 py-0.5 rounded-md text-slate-500 hover:text-slate-700 transition">항목별</button>
           </div>
         </div>
+        <div class="relative mb-2">
+          <input type="text" id="mealSearchInput" oninput="setMealSearchQuery(this.value)" placeholder="메모·항목 검색 (예: 해열제, 바나나)" class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-700 focus:outline-none focus:border-emerald-500" />
+          <button type="button" id="mealSearchClearBtn" onclick="setMealSearchQuery('')" aria-label="검색어 지우기" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold px-1">&times;</button>
+        </div>
+        <div id="mealFilterChips" class="flex items-center gap-1.5 overflow-x-auto pb-1 mb-2">
+          <button type="button" data-meal-filter="ALL" onclick="setMealCategoryFilter('ALL')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold border transition bg-emerald-600 text-white border-emerald-600">전체</button>
+          <button type="button" data-meal-filter="식사" onclick="setMealCategoryFilter('식사')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🍚 식사</button>
+          <button type="button" data-meal-filter="우유" onclick="setMealCategoryFilter('우유')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🍼 우유</button>
+          <button type="button" data-meal-filter="간식·기타" onclick="setMealCategoryFilter('간식·기타')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🍪 간식·기타</button>
+          <button type="button" data-meal-filter="약" onclick="setMealCategoryFilter('약')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">💊 약</button>
+          <button type="button" data-meal-filter="영양제" onclick="setMealCategoryFilter('영양제')" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🌿 영양제</button>
+        </div>
         <ul id="mealLogList" class="space-y-1.5 text-sm text-slate-700">
           <li class="text-slate-400 text-xs py-1">아직 기록된 내역이 없습니다.</li>
         </ul>
       </div>
+      </div>
+    </section>
+
+    <!-- 7-1. 건강 · 체온 · 배변 카드 -->
+    <section id="sec-health" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-health')" class="w-full flex items-center justify-between gap-2 text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5 min-w-0">
+          <span>🩺</span> <span class="truncate">건강 · 체온 · 배변</span>
+        </h2>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="healthHeaderBadge" class="text-xs font-bold text-slate-400">기록 없음</span>
+          <span id="sec-health-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        </div>
+      </button>
+      <div id="sec-health-body" class="hidden mt-3 space-y-4">
+
+        <!-- 체온 & 해열제 영역 -->
+        <div class="bg-rose-50/50 border border-rose-100 rounded-xl p-3 space-y-2.5">
+          <div class="text-xs font-extrabold text-rose-800">🌡️ 체온 &amp; 해열제 교차복용</div>
+          <div class="flex items-center gap-2">
+            <input type="number" id="tempInput" step="0.1" min="34.0" max="42.5" inputmode="decimal" placeholder="체온 (예: 37.2)" class="flex-1 bg-white border border-rose-200 rounded-xl px-3 py-2 text-base font-bold focus:outline-none focus:border-rose-500" />
+            <button type="button" onclick="recordTemperature()" class="btn-press bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-4 py-2 rounded-xl text-sm shrink-0">기록</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold text-slate-500">빠른 입력:</span>
+            <button type="button" onclick="recordTemperature(36.8)" class="btn-press px-2.5 py-1 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50">36.8℃</button>
+            <button type="button" onclick="recordTemperature(37.5)" class="btn-press px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100">37.5℃</button>
+            <button type="button" onclick="recordTemperature(38.0)" class="btn-press px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100">38.0℃</button>
+            <button type="button" onclick="recordTemperature(38.5)" class="btn-press px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-100 border border-rose-300 text-rose-800 hover:bg-rose-200">38.5℃</button>
+          </div>
+
+          <div class="pt-2 border-t border-rose-100 space-y-2">
+            <input type="text" id="feverMedDoseInput" placeholder="용량 (선택, 예: 5ml)" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-rose-500" />
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="recordFeverMed('acetaminophen')" class="btn-press bg-rose-50 hover:bg-rose-100 border-2 border-rose-400 text-rose-900 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-black transition">🔴 아세트아미노펜</button>
+              <button type="button" onclick="recordFeverMed('ibuprofen')" class="btn-press bg-sky-50 hover:bg-sky-100 border-2 border-sky-400 text-sky-900 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-black transition">🔵 이부/덱시부프로펜</button>
+            </div>
+          </div>
+
+          <div id="feverMedStatusBox" class="hidden bg-white border border-rose-200 rounded-xl p-3 space-y-2 text-xs"></div>
+        </div>
+
+        <!-- 배변 & 컨디션 영역 -->
+        <div class="space-y-2.5">
+          <input type="text" id="healthNoteInput" placeholder="메모 (선택, 예: 이마 뜨거움, 식후)" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-rose-500" />
+          <div>
+            <div class="text-xs font-extrabold text-slate-600 mb-1.5">💩 배변 원터치 기록</div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="recordBowel('대변', '💩')" class="btn-press bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-xl py-2.5 font-extrabold text-sm transition">💩 대변</button>
+              <button type="button" onclick="recordBowel('소변', '💧')" class="btn-press bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-950 rounded-xl py-2.5 font-extrabold text-sm transition">💧 소변</button>
+              <button type="button" onclick="recordBowel('묽은변', '⚠️')" class="btn-press bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-950 rounded-xl py-2.5 font-extrabold text-sm transition">⚠️ 묽은변</button>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-extrabold text-slate-600 mb-1.5">🩺 컨디션 원터치 기록</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="recordCondition('콧물', '🤧')" class="btn-press bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-800 rounded-xl px-3 py-2 font-bold text-xs transition">🤧 콧물</button>
+              <button type="button" onclick="recordCondition('기침', '😷')" class="btn-press bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-800 rounded-xl px-3 py-2 font-bold text-xs transition">😷 기침</button>
+              <button type="button" onclick="recordCondition('보챔', '🤒')" class="btn-press bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl px-3 py-2 font-bold text-xs transition">🤒 보챔</button>
+              <button type="button" onclick="recordCondition('구토', '🤢')" class="btn-press bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-900 rounded-xl px-3 py-2 font-bold text-xs transition">🤢 구토</button>
+              <button type="button" onclick="recordCondition('컨디션 좋음', '😊')" class="btn-press bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 rounded-xl px-3 py-2 font-bold text-xs transition">😊 컨디션 좋음</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 최근 건강 기록 목록 -->
+        <div class="pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500">최근 건강 기록</span>
+          </div>
+          <ul id="healthLogList" class="space-y-1.5 text-sm text-slate-700">
+            <li class="text-slate-400 text-xs py-1">오늘 기록된 건강 내역이 없습니다.</li>
+          </ul>
+        </div>
+
       </div>
     </section>
 
@@ -266,10 +381,29 @@
       </div>
     </section>
 
+    <!-- 9. 최근 7일 돌봄 리포트 카드 -->
+    <section id="sec-report" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-report')" class="w-full flex items-center justify-between gap-2 text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5 min-w-0">
+          <span>📊</span> <span class="truncate">최근 7일 돌봄 리포트</span>
+        </h2>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="reportHeaderBadge" class="text-xs font-bold text-slate-400">데이터 수집 중</span>
+          <span id="sec-report-chevron" class="text-slate-400 text-sm font-bold transition-transform">▸</span>
+        </div>
+      </button>
+      <div id="sec-report-body" class="hidden mt-3">
+        <div id="weeklyReportBody" class="space-y-3"></div>
+      </div>
+    </section>
+
   </main>
 
   <!-- 모달 컨테이너 (js/ui/modals.js에서 마운트) -->
   <div id="modals-root"></div>
+
+  <!-- 하단 토스트 컨테이너 (js/ui/toast.js에서 사용) -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-none"></div>
 
   <!-- 앱 진입점 -->
   <script type="module" src="./js/main.js"></script>

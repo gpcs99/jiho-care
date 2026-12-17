@@ -48,6 +48,7 @@ class CareSyncService : Service() {
                     prefs.saveCachedState(boardState)
                     JihoWidgetProvider.updateAllWidgets(applicationContext, boardState)
                     CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, boardState)
+                    CareNotificationHelper.maybeNotifySmartReminders(applicationContext, boardState)
                     try {
                         val updatedNoti = CareNotificationHelper.buildSyncNotification(applicationContext, boardState)
                         NotificationManagerCompat.from(applicationContext)

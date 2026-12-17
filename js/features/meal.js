@@ -1,11 +1,32 @@
 import { MAX_LOGS } from '../config.js';
-import { appState, emitCareEvent, getCurrentRole, saveState } from '../state.js';
+import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { showToast } from '../ui/toast.js';
 import { formatTime24ToKo, getTimeStr, getTodayKey, parseKoTimeTo24 } from '../utils.js';
 
 let editingMealId = null;
+let lastMealId = 0;
+
+function nextMealId() {
+  const ts = Date.now();
+  lastMealId = ts > lastMealId ? ts : lastMealId + 1;
+  return lastMealId;
+}
+
+export function undoMealRecord(entryId) {
+  return runBoardTransaction((state) => {
+    const currentLogs = state.mealLogs || [];
+    const nextLogs = currentLogs.filter(log => log.id !== entryId);
+    if (nextLogs.length === currentLogs.length) return null;
+    return { mealLogs: nextLogs };
+  }).then((res) => {
+    if (res) {
+      showToast('방금 기록을 취소했어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
 
 export function recordMeal(category, icon) {
-  if (!appState.mealLogs) appState.mealLogs = [];
   const noteInput = document.getElementById('mealNoteInput');
   const timeInput = document.getElementById('mealTimeInput');
   const note = noteInput ? noteInput.value.trim() : '';
@@ -19,40 +40,64 @@ export function recordMeal(category, icon) {
   }
 
   const role = getCurrentRole();
-  appState.mealLogs.unshift({
-    id: Date.now(),
+  const newEntry = {
+    id: nextMealId(),
     category,
     icon,
     note,
     timeStr,
     dateKey: getTodayKey(),
     who: role
-  });
-  if (appState.mealLogs.length > MAX_LOGS) appState.mealLogs.pop();
+  };
   if (noteInput) noteInput.value = '';
   if (timeInput) timeInput.value = '';
+
   const bodyText = note ? `${timeStr} · ${note} · ${role}` : `${timeStr} · ${role}`;
-  emitCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
-  saveState();
+  const lastEvent = buildCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
+
+  return runBoardTransaction((state) => ({
+    mealLogs: [newEntry, ...(state.mealLogs || [])].slice(0, MAX_LOGS),
+    lastEvent
+  })).then((res) => {
+    if (res) {
+      showToast(`${icon} ${category} 기록됨 (${timeStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoMealRecord(newEntry.id)
+      });
+    }
+    return res;
+  });
 }
 
 export function recordMealWithNote(category, icon, noteText, customTimeStr) {
-  if (!appState.mealLogs) appState.mealLogs = [];
   const role = getCurrentRole();
   const finalTimeStr = customTimeStr || getTimeStr();
-  appState.mealLogs.unshift({
-    id: Date.now(),
+  const newEntry = {
+    id: nextMealId(),
     category,
     icon,
     note: noteText || '',
     timeStr: finalTimeStr,
     dateKey: getTodayKey(),
     who: `${role}(음성)`
-  });
-  if (appState.mealLogs.length > MAX_LOGS) appState.mealLogs.pop();
+  };
   const bodyText = noteText ? `${finalTimeStr} · ${noteText} · ${role}` : `${finalTimeStr} · ${role}`;
-  emitCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
-  saveState();
+  const lastEvent = buildCareEvent('meal', `${icon} 지호 ${category}`, bodyText, role);
+
+  return runBoardTransaction((state) => ({
+    mealLogs: [newEntry, ...(state.mealLogs || [])].slice(0, MAX_LOGS),
+    lastEvent
+  })).then((res) => {
+    if (res) {
+      showToast(`${icon} ${category} 기록됨 (${finalTimeStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoMealRecord(newEntry.id)
+      });
+    }
+    return res;
+  });
 }
 
 export function openMealEditModal(id) {
@@ -93,12 +138,12 @@ export function saveMealEdit() {
   }
 
   closeMealEditModal();
-  saveState();
+  saveState(['mealLogs']);
 }
 
 export function deleteMealLog(id) {
   if (confirm('이 기록을 삭제할까요?')) {
     appState.mealLogs = (appState.mealLogs || []).filter(log => log.id !== id);
-    saveState();
+    saveState(['mealLogs']);
   }
 }

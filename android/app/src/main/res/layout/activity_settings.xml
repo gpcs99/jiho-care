@@ -315,6 +315,14 @@
                     android:layout_height="wrap_content"
                     android:text="다른 가족이 기록하거나 아이알리미 인식 시 알림 받기"
                     android:textSize="14sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchSmartReminders"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="스마트 리마인더 (영양제 미복용 · 장시간 수면 확인)"
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <!-- 5. Optional External Web URL Override -->

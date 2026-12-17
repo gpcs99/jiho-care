@@ -25,6 +25,7 @@ class WidgetRefreshWorker(
             CarePrefs(applicationContext).saveCachedState(state)
             JihoWidgetProvider.updateAllWidgets(applicationContext, state)
             CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, state)
+            CareNotificationHelper.maybeNotifySmartReminders(applicationContext, state)
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Periodic widget refresh failed", e)

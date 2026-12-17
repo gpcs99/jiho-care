@@ -32,6 +32,18 @@ class CarePrefs(context: Context) {
         get() = prefs.getBoolean(KEY_FAMILY_NOTI_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_FAMILY_NOTI_ENABLED, value).apply()
 
+    var smartRemindersEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SMART_REMINDERS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_SMART_REMINDERS_ENABLED, value).apply()
+
+    var lastSupplementReminderDateKey: String
+        get() = prefs.getString(KEY_LAST_SUPPLEMENT_REMINDER_DATE_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_SUPPLEMENT_REMINDER_DATE_KEY, value).apply()
+
+    var lastSleepReminderStartTime: Long
+        get() = prefs.getLong(KEY_LAST_SLEEP_REMINDER_START_TIME, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SLEEP_REMINDER_START_TIME, value).apply()
+
     var lastNotifiedEventId: Long
         get() = prefs.getLong(KEY_LAST_NOTIFIED_EVENT_ID, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_NOTIFIED_EVENT_ID, value).apply()
@@ -202,6 +214,9 @@ class CarePrefs(context: Context) {
         private const val KEY_CHILD_NAME = "child_name"
         private const val KEY_DEBOUNCE_MIN = "debounce_minutes"
         private const val KEY_FAMILY_NOTI_ENABLED = "family_noti_enabled"
+        private const val KEY_SMART_REMINDERS_ENABLED = "smart_reminders_enabled"
+        private const val KEY_LAST_SUPPLEMENT_REMINDER_DATE_KEY = "last_supplement_reminder_date_key"
+        private const val KEY_LAST_SLEEP_REMINDER_START_TIME = "last_sleep_reminder_start_time"
         private const val KEY_LAST_NOTIFIED_EVENT_ID = "last_notified_event_id"
         private const val KEY_LAST_WIDGET_ACTION = "last_widget_action"
         private const val KEY_LAST_WIDGET_ACTION_AT = "last_widget_action_at"
