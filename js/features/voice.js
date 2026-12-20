@@ -305,10 +305,13 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
   for (let i = 0; i < GEMINI_MODELS.length; i++) {
     const model = GEMINI_MODELS[i];
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
         body: requestBody
       }
     );
@@ -607,7 +610,17 @@ export async function startVoiceInput() {
   }
 
   const apiKey = appState.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE);
-  if (!apiKey || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+  if (!apiKey) {
+    startWebSpeechFallback();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showToast('AI 녹음 미지원(getUserMedia 없음)으로 기본 음성 인식으로 전환합니다.', { type: 'info', durationMs: 4500 });
+    startWebSpeechFallback();
+    return;
+  }
+  if (typeof MediaRecorder === 'undefined') {
+    showToast('AI 녹음 미지원(MediaRecorder 없음)으로 기본 음성 인식으로 전환합니다.', { type: 'info', durationMs: 4500 });
     startWebSpeechFallback();
     return;
   }
@@ -653,6 +666,8 @@ export async function startVoiceInput() {
     }, MAX_RECORDING_MS);
   } catch (err) {
     console.warn('마이크 녹음 시작 실패, 기본 음성 인식으로 전환합니다:', err);
+    const errDetail = [err?.name, err?.message].filter(Boolean).join(': ') || '알 수 없는 오류';
+    showToast(`AI 마이크 녹음 실패(${errDetail})로 기본 음성 인식으로 전환합니다.`, { type: 'error', durationMs: 5000 });
     startWebSpeechFallback();
   }
 }

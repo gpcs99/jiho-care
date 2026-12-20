@@ -64,7 +64,7 @@ jiho-care/
 ## 4. 음성 입력 및 AI 분석 설정 (Gemini API)
 - **전 영역 한국어 시각 파싱:** 수면·건강(체온·해열제·배변·컨디션)·식사·등하원·외출 모두 `"7시에 대변 봤어"`, `"30분 전에 기침했어"`, `"어제 밤 10시에 대변 봤어"`처럼 현재 시각 기준 과거 최근접 시각으로 자동 기록·시간순 정렬됩니다. (전날 자동 추론 한도: 수면 16시간 / 일반 기록 8시간, 미래 시각 오기록 차단)
 - **해열제 계열 자동 분기:** `"6시에 타이레놀 5미리 먹었어"`, `"맥시부펜 4.5cc 먹였어"`처럼 계열이 명확한 해열제는 용량(`ml`)과 함께 `healthLogs`(`fever_med`)에 기록되어 교차복용 타이머에 즉시 연동되며, 계열이 불명확한 일반 약/감기약은 `mealLogs`(`약`)로 안전하게 기록됩니다.
-- **Gemini AI 음성 분석:** 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`)에 저장해 사용할 수 있습니다. 키가 등록되면 최대 60초 녹음 후 `gemini-2.5-flash-lite` 모델(미지원·404 시 `gemini-2.5-flash` 자동 폴백)로 복합 지시(`schedule`/`sleep`/`daycare`/`outing`/`meal`/`health`/`checklist`)를 순차 트랜잭션으로 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
+- **Gemini AI 음성 분석:** 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`, 가족 기기 동기화)에 저장해 사용할 수 있습니다. 키가 등록되면 최대 60초 녹음 후 API 키를 `x-goog-api-key` HTTP 헤더로 전송하여 `gemini-2.5-flash-lite` 모델(미지원·404 시 `gemini-2.5-flash` 자동 폴백)로 복합 지시(`schedule`/`sleep`/`daycare`/`outing`/`meal`/`health`/`checklist`)를 순차 트랜잭션으로 분석·반영합니다. 키가 없으면 기본 브라우저 `SpeechRecognition`으로 동작하며, `getUserMedia`/`MediaRecorder` 미지원 또는 마이크 녹음·AI 분석 오류 시 하단 토스트로 정확한 사유(`err.name: err.message` 등)를 안내한 뒤 기본 음성 인식으로 자동 전환됩니다.
 
 ## 5. 안드로이드 동반 앱 (`android/`)
 - **주요 기능:**
