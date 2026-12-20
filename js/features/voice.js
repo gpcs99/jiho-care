@@ -153,6 +153,7 @@ const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const MAX_RECORDING_MS = 60000;
 
 let activeRecorder = null;
+let activeRecognition = null;
 let recordingTimer = null;
 
 export function configureGeminiKey() {
@@ -573,13 +574,23 @@ async function applyGeminiActions(actions) {
   }
 }
 
+function stopActiveRecognition() {
+  if (!activeRecognition) return;
+  try {
+    activeRecognition.abort();
+  } catch (_) {}
+  activeRecognition = null;
+}
+
 function startWebSpeechFallback() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. 스마트폰 크롬 또는 사파리에서 이용해 주세요.', { type: 'error', durationMs: 5000 });
     return;
   }
+  stopActiveRecognition();
   const recognition = new SpeechRecognition();
+  activeRecognition = recognition;
   recognition.lang = 'ko-KR';
   recognition.interimResults = false;
 
@@ -595,6 +606,7 @@ function startWebSpeechFallback() {
   };
 
   recognition.onend = () => {
+    if (activeRecognition === recognition) activeRecognition = null;
     setVoiceBtnText('터치하고 말씀하세요 (음성 입력)');
   };
 
@@ -625,8 +637,10 @@ export async function startVoiceInput() {
     return;
   }
 
+  stopActiveRecognition();
+  let stream = null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const chunks = [];
     const recorder = new MediaRecorder(stream);
     activeRecorder = recorder;
@@ -665,9 +679,16 @@ export async function startVoiceInput() {
       if (recorder.state === 'recording') recorder.stop();
     }, MAX_RECORDING_MS);
   } catch (err) {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+    }
+    activeRecorder = null;
     console.warn('마이크 녹음 시작 실패, 기본 음성 인식으로 전환합니다:', err);
     const errDetail = [err?.name, err?.message].filter(Boolean).join(': ') || '알 수 없는 오류';
-    showToast(`AI 마이크 녹음 실패(${errDetail})로 기본 음성 인식으로 전환합니다.`, { type: 'error', durationMs: 5000 });
+    const toastMsg = err?.name === 'NotReadableError'
+      ? '다른 앱/음성 인식이 마이크를 사용 중이라(NotReadableError) 기본 음성 인식으로 전환합니다.'
+      : `AI 마이크 녹음 실패(${errDetail})로 기본 음성 인식으로 전환합니다.`;
+    showToast(toastMsg, { type: 'error', durationMs: 5000 });
     startWebSpeechFallback();
   }
 }
