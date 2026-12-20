@@ -153,41 +153,146 @@ object FirestoreRepository {
         return ActionResult(true, resultMessage, updatedState)
     }
 
+    suspend fun applySleepIntent(
+        context: Context,
+        isStart: Boolean,
+        role: String,
+        eventId: Long = System.currentTimeMillis(),
+        timeMs: Long = eventId,
+        timeStr: String = TimeUtils.getTimeStr(timeMs),
+        dateKey: String = TimeUtils.getTodayKey(timeMs)
+    ): ActionResult {
+        val db = ensureInitialized(context)
+        val ref = docRef(context)
+
+        var resultMessage = ""
+        val updatedState = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val current = parseSnapshot(snap)
+
+            if (isStart) {
+                if (current.sleepState.isSleeping ||
+                    current.sleepLogs.any { it.startTime == eventId }
+                ) {
+                    resultMessage = "이미 수면 중으로 기록되어 있어요"
+                    return@runTransaction current
+                }
+                val newSleepState = SleepState(isSleeping = true, startTime = timeMs, startStr = timeStr)
+                val event = CareEvent(
+                    id = eventId,
+                    type = "sleep",
+                    title = "🌙 지호 수면 시작",
+                    body = "$timeStr · $role",
+                    who = role,
+                    dateKey = dateKey
+                )
+                val updates = mapOf<String, Any?>(
+                    "sleepState" to sleepStateToMap(newSleepState),
+                    "lastEvent" to eventToMap(event)
+                )
+                if (snap.exists()) {
+                    tx.update(ref, updates)
+                } else {
+                    tx.set(ref, updates, SetOptions.merge())
+                }
+                resultMessage = "🌙 수면 시작 기록! ($timeStr)"
+                current.copy(sleepState = newSleepState, lastEvent = event)
+            } else {
+                if (!current.sleepState.isSleeping ||
+                    current.sleepLogs.any { it.id == eventId }
+                ) {
+                    resultMessage = "이미 기상 상태로 기록되어 있어요"
+                    return@runTransaction current
+                }
+                val startMs = current.sleepState.startTime ?: timeMs
+                val startStr = current.sleepState.startStr.ifBlank { timeStr }
+                val durationMs = (timeMs - startMs).coerceAtLeast(0L)
+                val durationStr = TimeUtils.formatDuration(durationMs)
+
+                val newLog = SleepLog(
+                    id = eventId,
+                    startTime = startMs,
+                    endTime = timeMs,
+                    startStr = startStr,
+                    endStr = timeStr,
+                    durationMs = durationMs,
+                    durationStr = durationStr,
+                    dateKey = dateKey,
+                    who = role
+                )
+                val newSleepLogs = (listOf(newLog) + current.sleepLogs).take(MAX_LOGS)
+                val clearedSleep = SleepState(isSleeping = false, startTime = null, startStr = "")
+                val event = CareEvent(
+                    id = eventId,
+                    type = "sleep",
+                    title = "☀️ 지호 기상",
+                    body = "$timeStr ($durationStr) · $role",
+                    who = role,
+                    dateKey = dateKey
+                )
+                val updates = mapOf<String, Any?>(
+                    "sleepState" to sleepStateToMap(clearedSleep),
+                    "sleepLogs" to newSleepLogs.map { sleepLogToMap(it) },
+                    "lastEvent" to eventToMap(event)
+                )
+                if (snap.exists()) {
+                    tx.update(ref, updates)
+                } else {
+                    tx.set(ref, updates, SetOptions.merge())
+                }
+                resultMessage = "☀️ 기상 기록! ($durationStr)"
+                current.copy(
+                    sleepState = clearedSleep,
+                    sleepLogs = newSleepLogs,
+                    lastEvent = event
+                )
+            }
+        }.await()
+
+        CarePrefs(context).saveCachedState(updatedState)
+        return ActionResult(true, resultMessage, updatedState)
+    }
+
     suspend fun recordMeal(
         context: Context,
         category: String,
         icon: String,
         role: String,
-        note: String = ""
+        note: String = "",
+        eventId: Long = System.currentTimeMillis(),
+        timeMs: Long = eventId,
+        timeStr: String = TimeUtils.getTimeStr(timeMs),
+        dateKey: String = TimeUtils.getTodayKey(timeMs)
     ): ActionResult {
         val db = ensureInitialized(context)
         val ref = docRef(context)
-        val nowMs = System.currentTimeMillis()
-        val timeStr = TimeUtils.getTimeStr(nowMs)
-        val todayKey = TimeUtils.getTodayKey(nowMs)
 
         val updatedState = db.runTransaction { tx ->
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
+            if (current.mealLogs.any { it.id == eventId }) {
+                return@runTransaction current
+            }
+
             val newLog = MealLog(
-                id = nowMs,
+                id = eventId,
                 category = category,
                 icon = icon,
                 note = note,
                 timeStr = timeStr,
-                dateKey = todayKey,
+                dateKey = dateKey,
                 who = role
             )
             val newMealLogs = (listOf(newLog) + current.mealLogs).take(MAX_LOGS)
             val bodyText = if (note.isNotBlank()) "$timeStr · $note · $role" else "$timeStr · $role"
             val event = CareEvent(
-                id = nowMs,
+                id = eventId,
                 type = "meal",
                 title = "$icon 지호 $category",
                 body = bodyText,
                 who = role,
-                dateKey = todayKey
+                dateKey = dateKey
             )
 
             val updates = mapOf<String, Any?>(
@@ -211,38 +316,43 @@ object FirestoreRepository {
         subtype: String,
         icon: String,
         role: String,
-        note: String = ""
+        note: String = "",
+        eventId: Long = System.currentTimeMillis(),
+        timeMs: Long = eventId,
+        timeStr: String = TimeUtils.getTimeStr(timeMs),
+        dateKey: String = TimeUtils.getTodayKey(timeMs)
     ): ActionResult {
         val db = ensureInitialized(context)
         val ref = docRef(context)
-        val nowMs = System.currentTimeMillis()
-        val timeStr = TimeUtils.getTimeStr(nowMs)
-        val todayKey = TimeUtils.getTodayKey(nowMs)
 
         val updatedState = db.runTransaction { tx ->
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
+            if (current.healthLogs.any { it.id == eventId }) {
+                return@runTransaction current
+            }
+
             val newEntry = HealthLog(
-                id = nowMs,
+                id = eventId,
                 type = "bowel",
                 subtype = subtype,
                 icon = icon,
                 note = note,
-                timeMs = nowMs,
+                timeMs = timeMs,
                 timeStr = timeStr,
-                dateKey = todayKey,
+                dateKey = dateKey,
                 who = role
             )
             val newHealthLogs = (listOf(newEntry) + current.healthLogs).take(MAX_LOGS)
             val bodyText = if (note.isNotBlank()) "$timeStr · $note · $role" else "$timeStr · $role"
             val event = CareEvent(
-                id = nowMs,
+                id = eventId,
                 type = "health",
                 title = "$icon 지호 배변 ($subtype)",
                 body = bodyText,
                 who = role,
-                dateKey = todayKey
+                dateKey = dateKey
             )
 
             val updates = mapOf<String, Any?>(
@@ -266,38 +376,43 @@ object FirestoreRepository {
         tag: String,
         icon: String,
         role: String,
-        note: String = ""
+        note: String = "",
+        eventId: Long = System.currentTimeMillis(),
+        timeMs: Long = eventId,
+        timeStr: String = TimeUtils.getTimeStr(timeMs),
+        dateKey: String = TimeUtils.getTodayKey(timeMs)
     ): ActionResult {
         val db = ensureInitialized(context)
         val ref = docRef(context)
-        val nowMs = System.currentTimeMillis()
-        val timeStr = TimeUtils.getTimeStr(nowMs)
-        val todayKey = TimeUtils.getTodayKey(nowMs)
 
         val updatedState = db.runTransaction { tx ->
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
+            if (current.healthLogs.any { it.id == eventId }) {
+                return@runTransaction current
+            }
+
             val newEntry = HealthLog(
-                id = nowMs,
+                id = eventId,
                 type = "condition",
                 tag = tag,
                 icon = icon,
                 note = note,
-                timeMs = nowMs,
+                timeMs = timeMs,
                 timeStr = timeStr,
-                dateKey = todayKey,
+                dateKey = dateKey,
                 who = role
             )
             val newHealthLogs = (listOf(newEntry) + current.healthLogs).take(MAX_LOGS)
             val bodyText = if (note.isNotBlank()) "$timeStr · $note · $role" else "$timeStr · $role"
             val event = CareEvent(
-                id = nowMs,
+                id = eventId,
                 type = "health",
                 title = "$icon 지호 컨디션 ($tag)",
                 body = bodyText,
                 who = role,
-                dateKey = todayKey
+                dateKey = dateKey
             )
 
             val updates = mapOf<String, Any?>(
@@ -314,6 +429,70 @@ object FirestoreRepository {
 
         CarePrefs(context).saveCachedState(updatedState)
         return ActionResult(true, "$icon $tag 기록 완료! ($timeStr)", updatedState)
+    }
+
+    suspend fun recordFeverMed(
+        context: Context,
+        medGroup: String,
+        role: String,
+        dose: String = "",
+        note: String = "",
+        eventId: Long = System.currentTimeMillis(),
+        timeMs: Long = eventId,
+        timeStr: String = TimeUtils.getTimeStr(timeMs),
+        dateKey: String = TimeUtils.getTodayKey(timeMs)
+    ): ActionResult {
+        val db = ensureInitialized(context)
+        val ref = docRef(context)
+        val medName = FeverMedCalculator.medNameFor(medGroup)
+
+        val updatedState = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val current = parseSnapshot(snap)
+
+            if (current.healthLogs.any { it.id == eventId }) {
+                return@runTransaction current
+            }
+
+            val newEntry = HealthLog(
+                id = eventId,
+                type = "fever_med",
+                medGroup = medGroup,
+                medName = medName,
+                dose = dose,
+                note = note,
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
+            val newHealthLogs = (listOf(newEntry) + current.healthLogs).take(MAX_LOGS)
+            val bodyText = listOf(timeStr, dose, note, role)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            val event = CareEvent(
+                id = eventId,
+                type = "health",
+                title = "💊 지호 해열제 ($medName)",
+                body = bodyText,
+                who = role,
+                dateKey = dateKey
+            )
+
+            val updates = mapOf<String, Any?>(
+                "healthLogs" to newHealthLogs.map { healthLogToMap(it) },
+                "lastEvent" to eventToMap(event)
+            )
+            if (snap.exists()) {
+                tx.update(ref, updates)
+            } else {
+                tx.set(ref, updates, SetOptions.merge())
+            }
+            current.copy(healthLogs = newHealthLogs, lastEvent = event)
+        }.await()
+
+        CarePrefs(context).saveCachedState(updatedState)
+        return ActionResult(true, "💊 $medName 기록 완료! ($timeStr)", updatedState)
     }
 
     suspend fun recordIalimiDaycare(

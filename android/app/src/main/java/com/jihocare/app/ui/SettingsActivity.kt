@@ -261,8 +261,9 @@ class SettingsActivity : AppCompatActivity() {
                     explicitType = parsed.explicitType,
                     bypassDebounce = true
                 )
-                res.updatedState?.let {
-                    JihoWidgetProvider.updateAllWidgets(applicationContext, it)
+                if (res.updatedState != null) {
+                    val effective = CarePrefs(applicationContext).loadEffectiveState()
+                    JihoWidgetProvider.updateAllWidgets(applicationContext, effective)
                 }
                 withContext(Dispatchers.Main) {
                     Toast.makeText(this@SettingsActivity, "테스트 성공: ${res.toastMessage}", Toast.LENGTH_LONG).show()

@@ -78,7 +78,8 @@ class CarePrefs(context: Context) {
                 put("startTime", state.sleepState.startTime ?: JSONObject.NULL)
                 put("startStr", state.sleepState.startStr)
             })
-            val todayKey = TimeUtils.getTodayKey()
+            val nowMs = System.currentTimeMillis()
+            val todayKey = TimeUtils.getTodayKey(nowMs)
             put("sleepLogs", JSONArray().apply {
                 state.sleepLogs.filter { it.dateKey == todayKey }.take(20).forEach { log ->
                     put(JSONObject().apply {
@@ -108,7 +109,12 @@ class CarePrefs(context: Context) {
                 }
             })
             put("healthLogs", JSONArray().apply {
-                state.healthLogs.filter { it.dateKey == todayKey }.take(30).forEach { log ->
+                state.healthLogs.filter {
+                    it.dateKey == todayKey ||
+                        (it.type == "fever_med" &&
+                            it.timeMs > 0L &&
+                            (nowMs - it.timeMs) in -FeverMedCalculator.FUTURE_TOLERANCE_MS..FeverMedCalculator.WINDOW_MS)
+                }.take(40).forEach { log ->
                     put(JSONObject().apply {
                         put("id", log.id)
                         put("type", log.type)
@@ -258,7 +264,60 @@ class CarePrefs(context: Context) {
         }
     }
 
+    fun enqueuePendingWrite(write: PendingCareWrite) {
+        synchronized(queueLock) {
+            val nowMs = System.currentTimeMillis()
+            val current = PendingWriteQueue.fromJson(prefs.getString(KEY_PENDING_WRITE_QUEUE, null))
+            val updated = PendingWriteQueue.enqueue(current, write, nowMs)
+            prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(updated)).apply()
+        }
+    }
+
+    fun loadPendingWrites(nowMs: Long = System.currentTimeMillis()): List<PendingCareWrite> {
+        synchronized(queueLock) {
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return emptyList()
+            val parsed = PendingWriteQueue.fromJson(raw)
+            val pruned = PendingWriteQueue.pruneAndCap(parsed, nowMs)
+            if (pruned.size != parsed.size) {
+                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(pruned)).apply()
+            }
+            return pruned
+        }
+    }
+
+    fun removePendingWrite(clientEventId: Long) {
+        synchronized(queueLock) {
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return
+            val parsed = PendingWriteQueue.fromJson(raw)
+            val remaining = parsed.filterNot { it.clientEventId == clientEventId }
+            if (remaining.size != parsed.size) {
+                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(remaining)).apply()
+            }
+        }
+    }
+
+    fun pruneExpiredPendingWrites(nowMs: Long = System.currentTimeMillis()): Int {
+        synchronized(queueLock) {
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return 0
+            val parsed = PendingWriteQueue.fromJson(raw)
+            val pruned = PendingWriteQueue.pruneAndCap(parsed, nowMs)
+            if (pruned.size != parsed.size) {
+                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(pruned)).apply()
+            }
+            return parsed.size - pruned.size
+        }
+    }
+
+    fun hasPendingWrites(): Boolean = loadPendingWrites().isNotEmpty()
+
+    fun loadEffectiveState(): CareBoardState {
+        val base = loadCachedState()
+        val pending = loadPendingWrites()
+        return PendingWriteQueue.applyOptimistically(base, pending)
+    }
+
     companion object {
+        private val queueLock = Any()
         private const val PREFS_NAME = "jiho_care_prefs"
         private const val KEY_ROLE = "my_role"
         private const val KEY_WEB_URL = "web_url"
@@ -273,6 +332,7 @@ class CarePrefs(context: Context) {
         private const val KEY_LAST_WIDGET_ACTION = "last_widget_action"
         private const val KEY_LAST_WIDGET_ACTION_AT = "last_widget_action_at"
         private const val KEY_CACHED_STATE = "cached_board_state"
+        private const val KEY_PENDING_WRITE_QUEUE = "pending_write_queue"
         private const val KEY_SKIPPED_UPDATE_VERSION_CODE = "skipped_update_version_code"
     }
 }

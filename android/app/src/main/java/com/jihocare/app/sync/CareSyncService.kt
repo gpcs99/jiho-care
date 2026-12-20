@@ -20,7 +20,7 @@ class CareSyncService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = CarePrefs(this)
-        val initialState = prefs.loadCachedState()
+        val initialState = prefs.loadEffectiveState()
         val notification = CareNotificationHelper.buildSyncNotification(this, initialState)
 
         try {
@@ -45,10 +45,14 @@ class CareSyncService : Service() {
                 context = applicationContext,
                 onUpdate = { boardState ->
                     prefs.saveCachedState(boardState)
-                    JihoWidgetProvider.updateAllWidgets(applicationContext, boardState)
+                    val effectiveState = prefs.loadEffectiveState()
+                    JihoWidgetProvider.updateAllWidgets(applicationContext, effectiveState)
                     CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, boardState)
-                    CareNotificationHelper.maybeNotifySmartReminders(applicationContext, boardState)
-                    CareNotificationHelper.updateSyncNotification(applicationContext, boardState)
+                    CareNotificationHelper.maybeNotifySmartReminders(applicationContext, effectiveState)
+                    CareNotificationHelper.updateSyncNotification(applicationContext, effectiveState)
+                    if (prefs.hasPendingWrites()) {
+                        PendingWriteSyncWorker.enqueue(applicationContext)
+                    }
                 },
                 onError = { e ->
                     Log.e(TAG, "Firestore snapshot listener error", e)

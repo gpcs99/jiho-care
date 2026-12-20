@@ -28,9 +28,14 @@ import androidx.webkit.WebViewAssetLoader
 import com.jihocare.app.R
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
+import com.jihocare.app.data.NetworkUtils
+import com.jihocare.app.sync.CareNotificationHelper
 import com.jihocare.app.sync.CareSyncService
+import com.jihocare.app.sync.PendingWriteFlusher
+import com.jihocare.app.sync.PendingWriteSyncWorker
 import com.jihocare.app.updater.UpdateUiController
 import com.jihocare.app.widget.JihoWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -216,12 +221,22 @@ class MainActivity : AppCompatActivity() {
     private fun syncWidgetNow() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val state = FirestoreRepository.fetchBoardState(applicationContext)
-                prefs.saveCachedState(state)
-                JihoWidgetProvider.updateAllWidgets(applicationContext, state)
+                if (NetworkUtils.isOnline(applicationContext)) {
+                    PendingWriteFlusher.flushAll(applicationContext)
+                    val state = FirestoreRepository.fetchBoardState(applicationContext)
+                    prefs.saveCachedState(state)
+                    if (prefs.hasPendingWrites()) {
+                        PendingWriteSyncWorker.enqueue(applicationContext)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                JihoWidgetProvider.updateAllWidgets(applicationContext)
+                // Keep cached state and pending optimistic writes intact
             }
+            val effective = prefs.loadEffectiveState()
+            JihoWidgetProvider.updateAllWidgets(applicationContext, effective)
+            CareNotificationHelper.updateSyncNotification(applicationContext, effective)
         }
     }
 

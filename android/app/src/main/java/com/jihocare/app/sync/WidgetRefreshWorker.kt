@@ -21,12 +21,18 @@ class WidgetRefreshWorker(
 
     override suspend fun doWork(): Result {
         return try {
+            val prefs = CarePrefs(applicationContext)
+            PendingWriteFlusher.flushAll(applicationContext)
             val state = FirestoreRepository.fetchBoardState(applicationContext)
-            CarePrefs(applicationContext).saveCachedState(state)
-            JihoWidgetProvider.updateAllWidgets(applicationContext, state)
-            CareNotificationHelper.updateSyncNotification(applicationContext, state)
+            prefs.saveCachedState(state)
+            val effectiveState = prefs.loadEffectiveState()
+            JihoWidgetProvider.updateAllWidgets(applicationContext, effectiveState)
+            CareNotificationHelper.updateSyncNotification(applicationContext, effectiveState)
             CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, state)
-            CareNotificationHelper.maybeNotifySmartReminders(applicationContext, state)
+            CareNotificationHelper.maybeNotifySmartReminders(applicationContext, effectiveState)
+            if (prefs.hasPendingWrites()) {
+                PendingWriteSyncWorker.enqueue(applicationContext)
+            }
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Periodic widget refresh failed", e)

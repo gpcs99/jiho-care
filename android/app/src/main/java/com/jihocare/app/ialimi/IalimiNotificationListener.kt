@@ -48,7 +48,8 @@ class IalimiNotificationListener : NotificationListenerService() {
                 )
                 Log.i(TAG, "I-alimi record result: success=${result.success}, msg=${result.toastMessage}")
                 result.updatedState?.let { updated ->
-                    JihoWidgetProvider.updateAllWidgets(applicationContext, updated)
+                    val effective = CarePrefs(applicationContext).loadEffectiveState()
+                    JihoWidgetProvider.updateAllWidgets(applicationContext, effective)
                     CareNotificationHelper.maybeNotifyFamilyEvent(applicationContext, updated)
                 }
             } catch (e: Exception) {

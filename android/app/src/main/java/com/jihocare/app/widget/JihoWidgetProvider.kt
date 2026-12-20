@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -14,7 +13,6 @@ import com.jihocare.app.R
 import com.jihocare.app.data.CareBoardState
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.CareSummaryCalculator
-import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.sync.CareSyncService
 import com.jihocare.app.sync.WidgetRefreshWorker
 import com.jihocare.app.ui.ConditionPickerActivity
@@ -27,9 +25,9 @@ class JihoWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val cached = CarePrefs(context).loadCachedState()
+        val effective = CarePrefs(context).loadEffectiveState()
         for (widgetId in appWidgetIds) {
-            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context, cached))
+            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(context, effective))
         }
         WidgetRefreshWorker.triggerOneTimeRefresh(context)
     }
@@ -48,7 +46,7 @@ class JihoWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(appContext, JihoWidgetProvider::class.java))
             if (ids.isEmpty()) return
 
-            val effectiveState = state ?: CarePrefs(appContext).loadCachedState()
+            val effectiveState = state ?: CarePrefs(appContext).loadEffectiveState()
             val views = buildRemoteViews(appContext, effectiveState)
             for (id in ids) {
                 manager.updateAppWidget(id, views)
@@ -58,152 +56,77 @@ class JihoWidgetProvider : AppWidgetProvider() {
         fun buildRemoteViews(context: Context, state: CareBoardState): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_jiho_care)
             val summary = CareSummaryCalculator.summarize(state)
+            val ui = WidgetUiStateMapper.map(summary)
 
             // 1. Top Header Background + Main Status + Live Sleep Chronometer
-            val headerBgRes: Int
-            when {
-                summary.isSleeping -> {
-                    headerBgRes = R.drawable.bg_widget_header_sleep
-                    views.setTextViewText(R.id.tvStatusMain, "🌙 수면")
-                    val startMs = summary.sleepStartTime
-                    if (startMs != null && startMs > 0L) {
-                        val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
-                        val base = SystemClock.elapsedRealtime() - elapsedMs
-                        views.setChronometer(R.id.chronometerSleep, base, "%s째", true)
-                        views.setViewVisibility(R.id.chronometerSleep, View.VISIBLE)
-                    } else {
-                        views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                    }
-                }
-                summary.isOuting -> {
-                    headerBgRes = R.drawable.bg_widget_header_outing
-                    val memo = if (summary.outingMemo.isNotBlank()) " (${summary.outingMemo})" else ""
-                    val timeHint = summary.latestActionTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}~" } ?: ""
-                    views.setTextViewText(R.id.tvStatusMain, "🚶 외출$memo$timeHint")
-                    views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
-                    views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                }
-                summary.isAtDaycare -> {
-                    headerBgRes = R.drawable.bg_widget_header_daycare
-                    val timeHint = summary.latestDaycareTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}~" } ?: ""
-                    views.setTextViewText(R.id.tvStatusMain, "🏫 어린이집$timeHint")
-                    views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
-                    views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                }
-                summary.hasReturnedHomeToday -> {
-                    headerBgRes = R.drawable.bg_widget_header_home
-                    val timeHint = summary.latestDaycareTimeStr?.let { " ${TimeUtils.toCompact24Hour(it)}" } ?: ""
-                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 · 하원$timeHint")
-                    views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
-                    views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                }
-                else -> {
-                    headerBgRes = R.drawable.bg_widget_header_home
-                    views.setTextViewText(R.id.tvStatusMain, "🏠 집 · 기록 대기")
-                    views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
-                    views.setViewVisibility(R.id.chronometerSleep, View.GONE)
-                }
+            views.setInt(R.id.widgetHeader, "setBackgroundResource", resolveDrawable(ui.headerBackground))
+            views.setTextViewText(R.id.tvStatusMain, ui.statusMainText)
+            if (ui.showChronometer) {
+                val startMs = summary.sleepStartTime ?: System.currentTimeMillis()
+                val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+                val base = SystemClock.elapsedRealtime() - elapsedMs
+                views.setChronometer(R.id.chronometerSleep, base, "%s째", true)
+                views.setViewVisibility(R.id.chronometerSleep, View.VISIBLE)
+            } else {
+                views.setChronometer(R.id.chronometerSleep, SystemClock.elapsedRealtime(), null, false)
+                views.setViewVisibility(R.id.chronometerSleep, View.GONE)
             }
-            views.setInt(R.id.widgetHeader, "setBackgroundResource", headerBgRes)
 
             // 2. Today Summary Bar (Full width)
-            views.setTextViewText(
-                R.id.tvTodaySummary,
-                CareSummaryCalculator.formatTodaySummaryLine(summary)
-            )
+            views.setTextViewText(R.id.tvTodaySummary, ui.summaryLine)
 
             // 3. Row 1 Left: Sleep / Wake Button (One-Tap Toggle)
-            if (summary.isSleeping) {
-                views.setInt(R.id.btnSleep, "setBackgroundResource", R.drawable.bg_btn_sleep_active)
-                views.setTextViewText(R.id.tvSleepLabel, "☀️ 기상")
-                views.setTextColor(R.id.tvSleepLabel, Color.WHITE)
-                val startCompact = if (summary.sleepStartStr.isNotBlank()) {
-                    "${TimeUtils.toCompact24Hour(summary.sleepStartStr)}~"
-                } else {
-                    "수면 중"
-                }
-                views.setTextViewText(R.id.tvSleepSub, startCompact)
-                views.setTextColor(R.id.tvSleepSub, Color.parseColor("#EDE9FE"))
-            } else {
-                views.setInt(R.id.btnSleep, "setBackgroundResource", R.drawable.bg_btn_sleep_idle)
-                views.setTextViewText(R.id.tvSleepLabel, "🌙 수면")
-                views.setTextColor(R.id.tvSleepLabel, Color.parseColor("#4C1D95"))
-                val wakeSub = summary.lastWakeStr?.let { "${TimeUtils.toCompact24Hour(it)} 기상" } ?: "시작하기"
-                views.setTextViewText(R.id.tvSleepSub, wakeSub)
-                views.setTextColor(R.id.tvSleepSub, Color.parseColor("#6D28D9"))
+            ui.sleepButton.background?.let {
+                views.setInt(R.id.btnSleep, "setBackgroundResource", resolveDrawable(it))
             }
+            views.setTextViewText(R.id.tvSleepLabel, ui.sleepButton.label)
+            ui.sleepButton.labelColor?.let { views.setTextColor(R.id.tvSleepLabel, it) }
+            views.setTextViewText(R.id.tvSleepSub, ui.sleepButton.subText)
+            ui.sleepButton.subColor?.let { views.setTextColor(R.id.tvSleepSub, it) }
+            views.setContentDescription(R.id.btnSleep, ui.sleepButton.contentDescription)
 
             // 4. Row 1 Right: Meal Button (One-Tap)
-            val mealSub = summary.lastMealTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "기록 없음"
-            views.setTextViewText(R.id.tvMealSub, mealSub)
+            views.setTextViewText(R.id.tvMealLabel, ui.mealButton.label)
+            views.setTextViewText(R.id.tvMealSub, ui.mealButton.subText)
+            views.setContentDescription(R.id.btnMeal, ui.mealButton.contentDescription)
 
             // 5. Row 2 Left: Snack · Milk · Medicine Button (Opens Quick Picker)
-            val intakeSub = summary.latestIntakeLabel?.let { label ->
-                val compactTime = summary.latestIntakeTimeStr?.let { TimeUtils.toCompact24Hour(it) }
-                if (!compactTime.isNullOrBlank()) "$label $compactTime" else label
-            } ?: "기록 없음"
-            views.setTextViewText(R.id.tvSnackMilkMedSub, intakeSub)
+            views.setTextViewText(R.id.tvSnackMilkMedLabel, ui.intakeButton.label)
+            views.setTextViewText(R.id.tvSnackMilkMedSub, ui.intakeButton.subText)
+            ui.intakeButton.chevronColor?.let { views.setTextColor(R.id.tvSnackMilkMedChevron, it) }
+            views.setContentDescription(R.id.btnSnackMilkMed, ui.intakeButton.contentDescription)
 
-            // 6. Row 2 Right: Bowel Button (Opens Quick Picker; highlights Rose when latest is 묽은변)
-            val bowelSub = summary.latestBowelSubtype?.let { subtype ->
-                val compactTime = summary.latestBowelTimeStr?.let { TimeUtils.toCompact24Hour(it) }
-                if (!compactTime.isNullOrBlank()) "$subtype $compactTime" else subtype
-            } ?: "기록 없음"
-            views.setTextViewText(R.id.tvBowelSub, bowelSub)
-            if (summary.latestBowelSubtype == "묽은변") {
-                views.setInt(R.id.btnBowel, "setBackgroundResource", R.drawable.bg_btn_bowel_loose)
-                views.setTextColor(R.id.tvBowelLabel, Color.parseColor("#9F1239"))
-                views.setTextColor(R.id.tvBowelSub, Color.parseColor("#BE123C"))
-            } else {
-                views.setInt(R.id.btnBowel, "setBackgroundResource", R.drawable.bg_btn_bowel_stool)
-                views.setTextColor(R.id.tvBowelLabel, Color.parseColor("#78350F"))
-                views.setTextColor(R.id.tvBowelSub, Color.parseColor("#92400E"))
+            // 6. Row 2 Right: Bowel Button (Opens Quick Picker; persists Rose warning when looseStoolCount > 0)
+            ui.bowelButton.background?.let {
+                views.setInt(R.id.btnBowel, "setBackgroundResource", resolveDrawable(it))
             }
+            views.setTextViewText(R.id.tvBowelLabel, ui.bowelButton.label)
+            ui.bowelButton.labelColor?.let { views.setTextColor(R.id.tvBowelLabel, it) }
+            views.setTextViewText(R.id.tvBowelSub, ui.bowelButton.subText)
+            ui.bowelButton.subColor?.let { views.setTextColor(R.id.tvBowelSub, it) }
+            ui.bowelButton.chevronColor?.let { views.setTextColor(R.id.tvBowelChevron, it) }
+            views.setContentDescription(R.id.btnBowel, ui.bowelButton.contentDescription)
 
-            // 7. Row 3 Left: Supplement Button (Highlights pending, green check when done)
-            if (summary.supplementDone) {
-                views.setInt(R.id.btnSupplement, "setBackgroundResource", R.drawable.bg_btn_sup_done)
-                views.setTextViewText(R.id.tvSupLabel, "✅ 영양제")
-                views.setTextColor(R.id.tvSupLabel, Color.parseColor("#065F46"))
-                val supTime = summary.lastSupplementTimeStr?.let { "${TimeUtils.toCompact24Hour(it)} 완료" } ?: "오늘 완료"
-                views.setTextViewText(R.id.tvSupSub, supTime)
-                views.setTextColor(R.id.tvSupSub, Color.parseColor("#047857"))
-            } else {
-                views.setInt(R.id.btnSupplement, "setBackgroundResource", R.drawable.bg_btn_sup_pending)
-                views.setTextViewText(R.id.tvSupLabel, "🌿 영양제")
-                views.setTextColor(R.id.tvSupLabel, Color.parseColor("#9A3412"))
-                views.setTextViewText(R.id.tvSupSub, "미복용")
-                views.setTextColor(R.id.tvSupSub, Color.parseColor("#C2410C"))
+            // 7. Row 3 Left: Supplement Button (One-Tap)
+            ui.supplementButton.background?.let {
+                views.setInt(R.id.btnSupplement, "setBackgroundResource", resolveDrawable(it))
             }
+            views.setTextViewText(R.id.tvSupLabel, ui.supplementButton.label)
+            ui.supplementButton.labelColor?.let { views.setTextColor(R.id.tvSupLabel, it) }
+            views.setTextViewText(R.id.tvSupSub, ui.supplementButton.subText)
+            ui.supplementButton.subColor?.let { views.setTextColor(R.id.tvSupSub, it) }
+            views.setContentDescription(R.id.btnSupplement, ui.supplementButton.contentDescription)
 
             // 8. Row 3 Right: Condition Button (Opens Quick Picker)
-            val condTag = summary.latestConditionTag
-            when {
-                condTag.isNullOrBlank() -> {
-                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_idle)
-                    views.setTextViewText(R.id.tvConditionLabel, "😊 컨디션")
-                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#334155"))
-                    views.setTextViewText(R.id.tvConditionSub, "선택하기")
-                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#64748B"))
-                }
-                condTag == "컨디션 좋음" -> {
-                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_good)
-                    views.setTextViewText(R.id.tvConditionLabel, "😊 좋음")
-                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#065F46"))
-                    val condTime = summary.latestConditionTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "오늘 기록"
-                    views.setTextViewText(R.id.tvConditionSub, condTime)
-                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#047857"))
-                }
-                else -> {
-                    val condIcon = summary.latestConditionIcon.orEmpty().ifBlank { "🩺" }
-                    views.setInt(R.id.btnCondition, "setBackgroundResource", R.drawable.bg_btn_condition_alert)
-                    views.setTextViewText(R.id.tvConditionLabel, "$condIcon $condTag")
-                    views.setTextColor(R.id.tvConditionLabel, Color.parseColor("#9F1239"))
-                    val condTime = summary.latestConditionTimeStr?.let { TimeUtils.toCompact24Hour(it) } ?: "오늘 기록"
-                    views.setTextViewText(R.id.tvConditionSub, condTime)
-                    views.setTextColor(R.id.tvConditionSub, Color.parseColor("#BE123C"))
-                }
+            ui.conditionButton.background?.let {
+                views.setInt(R.id.btnCondition, "setBackgroundResource", resolveDrawable(it))
             }
+            views.setTextViewText(R.id.tvConditionLabel, ui.conditionButton.label)
+            ui.conditionButton.labelColor?.let { views.setTextColor(R.id.tvConditionLabel, it) }
+            views.setTextViewText(R.id.tvConditionSub, ui.conditionButton.subText)
+            ui.conditionButton.subColor?.let { views.setTextColor(R.id.tvConditionSub, it) }
+            ui.conditionButton.chevronColor?.let { views.setTextColor(R.id.tvConditionChevron, it) }
+            views.setContentDescription(R.id.btnCondition, ui.conditionButton.contentDescription)
 
             // 9. Click PendingIntents
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -249,6 +172,22 @@ class JihoWidgetProvider : AppWidgetProvider() {
             )
 
             return views
+        }
+
+        private fun resolveDrawable(key: WidgetDrawableKey): Int = when (key) {
+            WidgetDrawableKey.HEADER_SLEEP -> R.drawable.bg_widget_header_sleep
+            WidgetDrawableKey.HEADER_OUTING -> R.drawable.bg_widget_header_outing
+            WidgetDrawableKey.HEADER_DAYCARE -> R.drawable.bg_widget_header_daycare
+            WidgetDrawableKey.HEADER_HOME -> R.drawable.bg_widget_header_home
+            WidgetDrawableKey.SLEEP_ACTIVE -> R.drawable.bg_btn_sleep_active
+            WidgetDrawableKey.SLEEP_IDLE -> R.drawable.bg_btn_sleep_idle
+            WidgetDrawableKey.BOWEL_LOOSE -> R.drawable.bg_btn_bowel_loose
+            WidgetDrawableKey.BOWEL_STOOL -> R.drawable.bg_btn_bowel_stool
+            WidgetDrawableKey.SUP_DONE -> R.drawable.bg_btn_sup_done
+            WidgetDrawableKey.SUP_PENDING -> R.drawable.bg_btn_sup_pending
+            WidgetDrawableKey.CONDITION_IDLE -> R.drawable.bg_btn_condition_idle
+            WidgetDrawableKey.CONDITION_GOOD -> R.drawable.bg_btn_condition_good
+            WidgetDrawableKey.CONDITION_ALERT -> R.drawable.bg_btn_condition_alert
         }
 
         private fun actionPendingIntent(context: Context, action: String, reqCode: Int): PendingIntent {

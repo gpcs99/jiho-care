@@ -104,7 +104,7 @@ object CareNotificationHelper {
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return
         }
-        val effectiveState = state ?: CarePrefs(appContext).loadCachedState()
+        val effectiveState = state ?: CarePrefs(appContext).loadEffectiveState()
         try {
             val updatedNoti = buildSyncNotification(appContext, effectiveState)
             NotificationManagerCompat.from(appContext).notify(NOTI_ID_SYNC, updatedNoti)

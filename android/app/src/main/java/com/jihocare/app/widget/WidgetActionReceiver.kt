@@ -7,11 +7,20 @@ import android.util.Log
 import android.widget.Toast
 import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.FirestoreRepository
+import com.jihocare.app.data.NetworkUtils
+import com.jihocare.app.data.PendingCareWrite
+import com.jihocare.app.data.PendingWriteQueue
+import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.sync.CareNotificationHelper
+import com.jihocare.app.sync.PendingWriteFlusher
+import com.jihocare.app.sync.PendingWriteSyncWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class WidgetActionReceiver : BroadcastReceiver() {
 
@@ -28,64 +37,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val role = prefs.myRole
-                val toastMsg = when (action) {
-                    ACTION_REFRESH -> {
-                        val state = FirestoreRepository.fetchBoardState(appContext)
-                        prefs.saveCachedState(state)
-                        JihoWidgetProvider.updateAllWidgets(appContext, state)
-                        CareNotificationHelper.updateSyncNotification(appContext, state)
-                        "지호케어 상태 새로고침 완료"
-                    }
-                    ACTION_TOGGLE_SLEEP -> {
-                        val res = FirestoreRepository.toggleSleep(appContext, role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_MEAL -> {
-                        val res = FirestoreRepository.recordMeal(appContext, "식사", "🍚", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_SNACK -> {
-                        val res = FirestoreRepository.recordMeal(appContext, "간식·기타", "🍪", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_MILK -> {
-                        val res = FirestoreRepository.recordMeal(appContext, "우유", "🍼", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_SUPPLEMENT -> {
-                        val res = FirestoreRepository.recordMeal(appContext, "영양제", "🌿", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_BOWEL_STOOL -> {
-                        val res = FirestoreRepository.recordBowel(appContext, "대변", "💩", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_BOWEL_URINE -> {
-                        val res = FirestoreRepository.recordBowel(appContext, "소변", "💧", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    ACTION_RECORD_BOWEL_LOOSE -> {
-                        val res = FirestoreRepository.recordBowel(appContext, "묽은변", "⚠️", role)
-                        JihoWidgetProvider.updateAllWidgets(appContext, res.updatedState)
-                        CareNotificationHelper.updateSyncNotification(appContext, res.updatedState)
-                        res.toastMessage
-                    }
-                    else -> null
+                val toastMsg = if (action == ACTION_REFRESH) {
+                    handleRefresh(appContext, prefs)
+                } else {
+                    handleWriteAction(appContext, prefs, action)
                 }
 
                 if (toastMsg != null) {
@@ -93,6 +48,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         Toast.makeText(appContext, toastMsg, Toast.LENGTH_SHORT).show()
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Widget action failed: $action", e)
                 withContext(Dispatchers.Main) {
@@ -104,8 +61,244 @@ class WidgetActionReceiver : BroadcastReceiver() {
         }
     }
 
+    private suspend fun handleRefresh(appContext: Context, prefs: CarePrefs): String {
+        if (!NetworkUtils.isOnline(appContext)) {
+            return "오프라인 상태예요 · 연결 후 다시 시도해 주세요"
+        }
+        return try {
+            withTimeout(REMOTE_TIMEOUT_MS) {
+                PendingWriteFlusher.flushAll(appContext)
+                val state = FirestoreRepository.fetchBoardState(appContext)
+                prefs.saveCachedState(state)
+                val effective = prefs.loadEffectiveState()
+                JihoWidgetProvider.updateAllWidgets(appContext, effective)
+                CareNotificationHelper.updateSyncNotification(appContext, effective)
+            }
+            "지호케어 상태 새로고침 완료"
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "Widget refresh timed out", e)
+            "통신 대기 중 · 잠시 후 다시 시도해 주세요"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (NetworkUtils.isRetryableNetworkFailure(e)) {
+                Log.w(TAG, "Widget refresh timed out or offline", e)
+                "통신 대기 중 · 잠시 후 다시 시도해 주세요"
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun handleWriteAction(
+        appContext: Context,
+        prefs: CarePrefs,
+        action: String
+    ): String? {
+        val role = prefs.myRole
+        val eventId = System.currentTimeMillis()
+        val timeMs = eventId
+        val timeStr = TimeUtils.getTimeStr(timeMs)
+        val dateKey = TimeUtils.getTodayKey(timeMs)
+
+        val pendingWrite = buildPendingWrite(
+            prefs = prefs,
+            action = action,
+            role = role,
+            eventId = eventId,
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey
+        ) ?: return null
+
+        if (!NetworkUtils.isOnline(appContext)) {
+            return queueOfflineWrite(appContext, prefs, pendingWrite)
+        }
+
+        return try {
+            val res = withTimeout(REMOTE_TIMEOUT_MS) {
+                executeRemoteWrite(appContext, pendingWrite)
+            }
+            if (res.success) {
+                val effective = prefs.loadEffectiveState()
+                JihoWidgetProvider.updateAllWidgets(appContext, effective)
+                CareNotificationHelper.updateSyncNotification(appContext, effective)
+                res.toastMessage
+            } else {
+                res.toastMessage.ifBlank { "기록 저장 실패 (다시 시도해 주세요)" }
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "Widget write timed out; deferring to offline queue: $action", e)
+            queueOfflineWrite(appContext, prefs, pendingWrite)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (NetworkUtils.isRetryableNetworkFailure(e)) {
+                Log.w(TAG, "Widget write deferred to offline queue: $action", e)
+                queueOfflineWrite(appContext, prefs, pendingWrite)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun buildPendingWrite(
+        prefs: CarePrefs,
+        action: String,
+        role: String,
+        eventId: Long,
+        timeMs: Long,
+        timeStr: String,
+        dateKey: String
+    ): PendingCareWrite? = when (action) {
+        ACTION_TOGGLE_SLEEP -> {
+            val currentlySleeping = prefs.loadEffectiveState().sleepState.isSleeping
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = if (currentlySleeping) PendingWriteQueue.TYPE_SLEEP_END else PendingWriteQueue.TYPE_SLEEP_START,
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
+        }
+        ACTION_RECORD_MEAL -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_MEAL,
+            primaryValue = "식사",
+            icon = "🍚",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_SNACK -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_MEAL,
+            primaryValue = "간식·기타",
+            icon = "🍪",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_MILK -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_MEAL,
+            primaryValue = "우유",
+            icon = "🍼",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_SUPPLEMENT -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_MEAL,
+            primaryValue = "영양제",
+            icon = "🌿",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_BOWEL_STOOL -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_BOWEL,
+            primaryValue = "대변",
+            icon = "💩",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_BOWEL_URINE -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_BOWEL,
+            primaryValue = "소변",
+            icon = "💧",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        ACTION_RECORD_BOWEL_LOOSE -> PendingCareWrite(
+            clientEventId = eventId,
+            actionType = PendingWriteQueue.TYPE_BOWEL,
+            primaryValue = "묽은변",
+            icon = "⚠️",
+            timeMs = timeMs,
+            timeStr = timeStr,
+            dateKey = dateKey,
+            who = role
+        )
+        else -> null
+    }
+
+    private suspend fun executeRemoteWrite(
+        appContext: Context,
+        write: PendingCareWrite
+    ): FirestoreRepository.ActionResult = when (write.actionType) {
+        PendingWriteQueue.TYPE_SLEEP_START -> FirestoreRepository.applySleepIntent(
+            context = appContext,
+            isStart = true,
+            role = write.who,
+            eventId = write.clientEventId,
+            timeMs = write.timeMs,
+            timeStr = write.timeStr,
+            dateKey = write.dateKey
+        )
+        PendingWriteQueue.TYPE_SLEEP_END -> FirestoreRepository.applySleepIntent(
+            context = appContext,
+            isStart = false,
+            role = write.who,
+            eventId = write.clientEventId,
+            timeMs = write.timeMs,
+            timeStr = write.timeStr,
+            dateKey = write.dateKey
+        )
+        PendingWriteQueue.TYPE_MEAL -> FirestoreRepository.recordMeal(
+            context = appContext,
+            category = write.primaryValue,
+            icon = write.icon,
+            role = write.who,
+            note = write.note,
+            eventId = write.clientEventId,
+            timeMs = write.timeMs,
+            timeStr = write.timeStr,
+            dateKey = write.dateKey
+        )
+        PendingWriteQueue.TYPE_BOWEL -> FirestoreRepository.recordBowel(
+            context = appContext,
+            subtype = write.primaryValue,
+            icon = write.icon,
+            role = write.who,
+            note = write.note,
+            eventId = write.clientEventId,
+            timeMs = write.timeMs,
+            timeStr = write.timeStr,
+            dateKey = write.dateKey
+        )
+        else -> FirestoreRepository.ActionResult(false, "지원하지 않는 위젯 동작이에요")
+    }
+
+    private fun queueOfflineWrite(
+        appContext: Context,
+        prefs: CarePrefs,
+        write: PendingCareWrite
+    ): String {
+        prefs.enqueuePendingWrite(write)
+        val optimistic = prefs.loadEffectiveState()
+        JihoWidgetProvider.updateAllWidgets(appContext, optimistic)
+        CareNotificationHelper.updateSyncNotification(appContext, optimistic)
+        PendingWriteSyncWorker.enqueue(appContext)
+        return OFFLINE_QUEUED_MESSAGE
+    }
+
     companion object {
         private const val TAG = "WidgetActionReceiver"
+        private const val REMOTE_TIMEOUT_MS = 6_500L
+        const val OFFLINE_QUEUED_MESSAGE = "통신 대기 중 · 연결되면 자동 저장돼요"
         const val ACTION_REFRESH = "com.jihocare.app.widget.ACTION_REFRESH"
         const val ACTION_TOGGLE_SLEEP = "com.jihocare.app.widget.ACTION_TOGGLE_SLEEP"
         const val ACTION_RECORD_MEAL = "com.jihocare.app.widget.ACTION_RECORD_MEAL"

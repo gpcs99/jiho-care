@@ -55,11 +55,11 @@ jiho-care/
 
 ## 5. 안드로이드 동반 앱 (`android/`)
 - **주요 기능:**
-  - **5x4 초대형 큰글씨 홈 화면 위젯 & 상태표시줄 상시 알림:** 어르신도 한눈에 볼 수 있는 3단 균일 2분할 초대형 버튼(1단: 수면·식사 원탭 / 2단: 간식·우유·배변 팝업 / 3단: 영양제 원탭·컨디션 팝업) + 투명 빠른 선택 팝업 3종(`ConditionPickerActivity` — 간식·우유·약 / 배변 / 컨디션) + 합쳐진 버튼 하단 최근 기록 항목명·시각 표시(최신 배변이 묽은변일 때 경고 강조) + 자동 크기 조절 글씨·아이콘 + 실시간 수면 경과 타이머·오늘 요약(`🍚 밥 · 🍼 우유 · 🍪 간식 · 💤 수면시간 · 💩 대변 [· 컨디션]`, 상태표시줄 `BigTextStyle` 지원, 가로·세로 크기 조절 지원)
+  - **5x4 초대형 큰글씨 홈 화면 위젯 & 상태표시줄 상시 알림:** 어르신도 한눈에 볼 수 있는 3단 균일 2분할 초대형 버튼(1단: 수면·식사 원탭 / 2단: `간식·우유·약`·배변 팝업 / 3단: 영양제 원탭·컨디션 팝업) + 팝업 3버튼 우상단 `▾` 힌트 및 빈 상태 `"선택하기"` 통일 + 투명 빠른 선택 팝업 3종(`ConditionPickerActivity` — 간식·우유·일반약·해열제 2계열[아세트아미노펜/이부·덱시부프로펜 교차복용 배지·조기 투약 1회 확인] / 배변 / 컨디션) + 묽은변 당일 경고 지속(`소변 HH:MM · ⚠️묽은`) + 실제 시각 기준 최신 섭취·배변 표시 + 오프라인 `WorkManager` 대기 큐 자동 재전송(낙관적 갱신·멱등성) + Android 15 인셋/스크롤/큰글씨 대응 + 실시간 수면 경과 타이머·오늘 요약(`🍚 밥 · 🍼 우유 · 🍪 간식 · 💤 수면시간 · 💩 대변 [· 컨디션]`, 상태표시줄 `BigTextStyle` 지원, 가로·세로 크기 조절 지원)
   - **아이알리미 자동 감지 & 가족 푸시 알림:** 어린이집 등·하원 알림 자동 기록 및 가족 간 실시간 알림
   - **앱 내 자동 업데이트 (In-App Updater):** 앱 실행 시 GitHub Releases 최신 `version.json` 자동 조회 → 새 버전 팝업 → `[지금 업데이트]` 1탭 다운로드 및 설치(`FileProvider`). 설정 화면 하단에서 현재 버전 확인 및 **`🔄 최신 버전 확인`** 수동 실행 가능
   - **웹 보드 내장 & 시스템 바 대응:** 기존 웹 UI를 APK 내부 assets에 번들링해 `WebView`로 바로 표시하며, Android 15+ Edge-to-Edge 환경에서 상단 상태바(알림창·컷아웃)·하단 내비게이션 바·키보드 여백(`WindowInsets`)을 자동 반영
 - **APK 자동 빌드 & 릴리즈:**
-  - `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 단위 테스트 실행 후 `versionCode`(`100 + GITHUB_RUN_NUMBER`)·`versionName`(`1.0.${GITHUB_RUN_NUMBER}`)이 자동 증가된 APK를 빌드해 **GitHub Releases (latest)**에 `jiho-care-android.apk`와 `version.json`을 자동 업로드합니다.
+  - `main` 브랜치에 push하거나 GitHub 저장소의 **Actions → Build Jiho-Care Android APK → Run workflow**를 실행하면 단위 테스트 실행 후 `versionCode`(`100 + GITHUB_RUN_NUMBER`)·`versionName`(`1.0.${GITHUB_RUN_NUMBER}`)이 자동 증가된 APK를 빌드해 **GitHub Releases (latest)**에 `jiho-care-android.apk`와 `version.json`을 자동 업로드합니다. PR 생성/갱신 시에도 `testDebugUnitTest assembleRelease`(임시 debug 서명 폴백)가 자동 검증되며 릴리즈 발행은 제외됩니다.
   - **고정 서명 키 Secrets (필수):** 기존 앱 위에 덮어쓰기 자동 업데이트가 동작하려면 저장소 `Settings → Secrets and variables → Actions`에 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` 4개가 등록되어 있어야 합니다(저장소는 Public 유지).
   - **최초 1회 설치 안내:** Releases 페이지에서 `jiho-care-android.apk`만 내려받아 설치하고(`version.json`은 앱 내부 자동 조회용), 앱 설정에서 **④ 앱 자동 업데이트 설치 권한(`알 수 없는 앱 설치`)**을 허용해 두면 이후부터 앱 내에서 원탭 자동 업데이트됩니다.

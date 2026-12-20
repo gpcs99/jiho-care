@@ -47,15 +47,20 @@
 
             <Chronometer
                 android:id="@+id/chronometerSleep"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginStart="6dp"
                 android:layout_marginEnd="4dp"
-                android:gravity="center_vertical"
+                android:layout_weight="0.55"
+                android:autoSizeMaxTextSize="28sp"
+                android:autoSizeMinTextSize="12sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="end|center_vertical"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FEF08A"
-                android:textSize="30sp"
+                android:textSize="26sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -69,6 +74,7 @@
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:background="@drawable/bg_btn_refresh"
+                android:contentDescription="지호케어 상태 새로고침"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
@@ -125,6 +131,7 @@
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_sleep_idle"
+                android:contentDescription="수면 시작 또는 기상 기록하기"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingStart="6dp"
@@ -177,6 +184,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_meal"
+                android:contentDescription="식사 즉시 기록하기"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingStart="6dp"
@@ -233,109 +241,149 @@
             android:orientation="horizontal">
 
             <!-- Snack · Milk · Medicine Quick Picker -->
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/btnSnackMilkMed"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_snack"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="4dp">
+                android:contentDescription="간식 우유 약 해열제 선택 팝업 열기">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/tvSnackMilkMedLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginBottom="2dp"
+                        android:layout_weight="1.4"
+                        android:autoSizeMaxTextSize="38sp"
+                        android:autoSizeMinTextSize="13sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="🍪 간식·우유·약"
+                        android:textColor="#92400E"
+                        android:textSize="34sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSnackMilkMedSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="0.85"
+                        android:autoSizeMaxTextSize="26sp"
+                        android:autoSizeMinTextSize="11sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="선택하기"
+                        android:textColor="#B45309"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvSnackMilkMedLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="38sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
+                    android:id="@+id/tvSnackMilkMedChevron"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="🍪 간식·우유"
-                    android:textColor="#92400E"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvSnackMilkMedSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="26sp"
-                    android:autoSizeMinTextSize="11sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="기록 없음"
+                    android:text="▾"
                     android:textColor="#B45309"
-                    android:textSize="22sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
-            </LinearLayout>
+            </FrameLayout>
 
             <!-- Bowel Quick Picker -->
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/btnBowel"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_bowel_stool"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="4dp">
+                android:contentDescription="배변 선택 팝업 열기">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/tvBowelLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginBottom="2dp"
+                        android:layout_weight="1.4"
+                        android:autoSizeMaxTextSize="38sp"
+                        android:autoSizeMinTextSize="13sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="💩 배변"
+                        android:textColor="#78350F"
+                        android:textSize="34sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvBowelSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="0.85"
+                        android:autoSizeMaxTextSize="26sp"
+                        android:autoSizeMinTextSize="11sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="선택하기"
+                        android:textColor="#92400E"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvBowelLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="38sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
+                    android:id="@+id/tvBowelChevron"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="💩 배변"
-                    android:textColor="#78350F"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvBowelSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="26sp"
-                    android:autoSizeMinTextSize="11sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="기록 없음"
+                    android:text="▾"
                     android:textColor="#92400E"
-                    android:textSize="22sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
-            </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
 
         <!-- Action Row 3: Supplement (One-Tap) / Condition (Quick Picker) -->
@@ -354,6 +402,7 @@
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_sup_pending"
+                android:contentDescription="영양제 복용 즉시 기록하기"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:paddingStart="6dp"
@@ -400,56 +449,76 @@
             </LinearLayout>
 
             <!-- Condition Quick Picker -->
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/btnCondition"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_condition_idle"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="4dp">
+                android:contentDescription="컨디션 선택 팝업 열기">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/tvConditionLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginBottom="2dp"
+                        android:layout_weight="1.4"
+                        android:autoSizeMaxTextSize="38sp"
+                        android:autoSizeMinTextSize="13sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="😊 컨디션"
+                        android:textColor="#334155"
+                        android:textSize="34sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvConditionSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="0.85"
+                        android:autoSizeMaxTextSize="26sp"
+                        android:autoSizeMinTextSize="11sp"
+                        android:autoSizeStepGranularity="1sp"
+                        android:autoSizeTextType="uniform"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="선택하기"
+                        android:textColor="#64748B"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvConditionLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginBottom="2dp"
-                    android:layout_weight="1.4"
-                    android:autoSizeMaxTextSize="38sp"
-                    android:autoSizeMinTextSize="13sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
+                    android:id="@+id/tvConditionChevron"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
                     android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="😊 컨디션"
-                    android:textColor="#334155"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvConditionSub"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="0.85"
-                    android:autoSizeMaxTextSize="26sp"
-                    android:autoSizeMinTextSize="11sp"
-                    android:autoSizeStepGranularity="1sp"
-                    android:autoSizeTextType="uniform"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="선택하기"
+                    android:text="▾"
                     android:textColor="#64748B"
-                    android:textSize="22sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
-            </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 

@@ -16,7 +16,7 @@
   - 화면 렌더링 → `js/ui/render.js`
   - 모달 HTML → `js/ui/modals.js`
   - 상태 / Firebase 동기화 → `js/state.js`
-  - 안드로이드 5x4 초대형 위젯 & 투명 빠른 선택 팝업 3종 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`
+  - 안드로이드 5x4 초대형 위젯 & 투명 빠른 선택 팝업 3종 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetUiStateMapper.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`, `data/FeverMedCalculator.kt`, `data/PendingWriteQueue.kt`, `data/NetworkUtils.kt`, `sync/PendingWriteFlusher.kt`, `sync/PendingWriteSyncWorker.kt`
   - 안드로이드 앱 내 자동 업데이트 / CI → `android/app/src/main/java/com/jihocare/app/updater/`, `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml`
   - 안드로이드 메인 / 설정 화면 → `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt`, `SettingsActivity.kt`, `res/layout/activity_main.xml`, `res/layout/activity_settings.xml`, `res/values/themes.xml`
 
@@ -25,7 +25,8 @@
 - **음성 키워드 판별 순서:** `js/features/voice.js`의 `handleVoiceTranscript()`에서 `식사` 키워드(`아침|점심|저녁`)가 포함되어 있으므로, **`유산균/영양제`, `우유`, `약`, `간식` 분기는 반드시 `식사` 분기보다 먼저** 검사해야 한다.
 - **로그 보관 한도:** `logs`, `sleepLogs`, `mealLogs`는 `MAX_LOGS`(300건)까지 저장하고, 메인 화면에는 `RECENT_DISPLAY_LIMIT`(10건)만 표시한다.
 - **상태 재계산:** 알림 로그(`logs`)를 수정·삭제·비우기할 때는 반드시 `recalcStatusFromLogs()`를 호출해 상단 현재 상태(`currentStatus`, `isAtDaycare`, `isOuting`)를 동기화한다.
-- **안드로이드 시스템 바 인셋:** `MainActivity`, `SettingsActivity` 상단 바는 고정 높이 대신 `WindowInsets`(`statusBars | displayCutout`) 상단 패딩과 하단(`navigationBars | ime`) 여백을 유지해 Android 15+ 상태바 겹침을 방지한다.
+- **안드로이드 시스템 바 인셋:** `MainActivity`, `SettingsActivity`, `ConditionPickerActivity`는 `WindowInsets`(`statusBars/systemBars | displayCutout`) 및 하단(`navigationBars | ime`) 여백을 동적 적용해 Android 15+ 상태바·내비게이션 바 겹침을 방지한다.
+- **위젯 해열제 교차복용 · 오프라인 멱등성:** `FeverMedCalculator`는 웹 `js/features/health.js`(`computeFeverMedStatus`)와 동일한 4h/6h/2h/24h 규칙을 유지하며, 위젯/팝업 오프라인 쓰기는 `PendingWriteQueue`에 원본 탭 시각과 `clientEventId`를 보존해 `SLEEP_START`/`SLEEP_END` 의도 기반 및 트랜잭션 내 멱등 검사로 재전송한다.
 - **위젯 오늘 요약 포맷:** 위젯(`tvTodaySummary`)과 상시 알림 요약 문자열은 `CareSummaryCalculator.formatTodaySummaryLine()`을 통해 `🍚 밥 · 🍼 우유 · 🍪 간식 · 💤 수면시간 · 💩 대변(묽은변 포함 시 "(묽은)" 표시)` 순서를 유지하고, 당일 컨디션 기록이 있을 때만 뒤에 ` · ${icon} ${tag}`(`"컨디션 좋음"`은 `"좋음"` 축약)을 이어 붙인다.
 
 ## 4. 변경 후 검증

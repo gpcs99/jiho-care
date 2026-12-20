@@ -94,18 +94,13 @@ data class TodaySummary(
     val mealCount: Int,
     val lastMealTimeStr: String?,
     val milkCount: Int,
-    val lastMilkTimeStr: String?,
     val snackCount: Int,
-    val lastSnackTimeStr: String?,
     val supplementDone: Boolean,
     val lastSupplementTimeStr: String?,
     val latestActionTimeStr: String?,
     val stoolCount: Int = 0,
     val looseStoolCount: Int = 0,
     val urineCount: Int = 0,
-    val lastStoolTimeStr: String? = null,
-    val lastUrineTimeStr: String? = null,
-    val lastLooseStoolTimeStr: String? = null,
     val latestConditionTag: String? = null,
     val latestConditionIcon: String? = null,
     val latestConditionTimeStr: String? = null,
@@ -113,7 +108,9 @@ data class TodaySummary(
     val latestIntakeLabel: String? = null,
     val latestIntakeTimeStr: String? = null,
     val latestBowelSubtype: String? = null,
-    val latestBowelTimeStr: String? = null
+    val latestBowelTimeStr: String? = null,
+    val medicineCount: Int = 0,
+    val feverMedCount: Int = 0
 )
 
 object CareSummaryCalculator {
@@ -142,31 +139,34 @@ object CareSummaryCalculator {
         val mealItems = todayMeals.filter { it.category == "식사" }
         val milkItems = todayMeals.filter { it.category == "우유" }
         val snackItems = todayMeals.filter { it.category == "간식·기타" || it.category == "간식" }
+        val medicineItems = todayMeals.filter { it.category == "약" }
         val supplementItems = todayMeals.filter { it.category == "영양제" }
-        val latestIntake = todayMeals.firstOrNull {
-            it.category == "간식·기타" || it.category == "간식" || it.category == "우유" || it.category == "약"
-        }
-        val latestIntakeLabel = when (latestIntake?.category) {
-            "간식·기타", "간식" -> "간식"
-            "우유" -> "우유"
-            "약" -> "약"
-            else -> null
-        }
+        val feverMedItems = todayHealthLogs.filter { it.type == "fever_med" }
+
+        val latestMeal = selectLatestMeal(mealItems)
+        val latestSupplement = selectLatestMeal(supplementItems)
+        val latestIntake = selectLatestIntake(todayMeals, todayHealthLogs)
+        val latestIntakeLabel = latestIntake?.label
         val latestIntakeTimeStr = latestIntake?.timeStr?.takeIf { it.isNotBlank() }
 
         val bowelItems = todayHealthLogs.filter { it.type == "bowel" }
         val normalStoolItems = bowelItems.filter { it.subtype == "대변" }
         val looseStoolItems = bowelItems.filter { it.subtype == "묽은변" }
         val urineItems = bowelItems.filter { it.subtype == "소변" }
-        val latestBowel = bowelItems.firstOrNull { it.subtype.isNotBlank() }
+        val latestBowel = selectLatestHealth(bowelItems.filter { it.subtype.isNotBlank() })
         val latestBowelSubtype = latestBowel?.subtype
-        val latestBowelTimeStr = latestBowel?.timeStr?.takeIf { it.isNotBlank() }
-        val latestCondition = todayHealthLogs.firstOrNull {
-            it.type == "condition" && it.tag.isNotBlank()
-        }
+        val latestBowelTimeStr = latestBowel?.let { log ->
+            log.timeStr.ifBlank { if (log.timeMs > 0L) TimeUtils.getTimeStr(log.timeMs) else "" }
+        }?.takeIf { it.isNotBlank() }
+
+        val latestCondition = selectLatestHealth(
+            todayHealthLogs.filter { it.type == "condition" && it.tag.isNotBlank() }
+        )
         val latestConditionTag = latestCondition?.tag
         val latestConditionIcon = latestCondition?.icon?.takeIf { it.isNotBlank() }
-        val latestConditionTimeStr = latestCondition?.timeStr?.takeIf { it.isNotBlank() }
+        val latestConditionTimeStr = latestCondition?.let { log ->
+            log.timeStr.ifBlank { if (log.timeMs > 0L) TimeUtils.getTimeStr(log.timeMs) else "" }
+        }?.takeIf { it.isNotBlank() }
         val hasAlertConditionToday = !latestConditionTag.isNullOrBlank() && latestConditionTag != "컨디션 좋음"
 
         val totalSleepMs = todaySleepLogs.sumOf { it.durationMs.coerceAtLeast(0L) }
@@ -184,20 +184,15 @@ object CareSummaryCalculator {
             latestDaycareTimeStr = latestDaycareLog?.time,
             hasReturnedHomeToday = hasReturnedHomeToday,
             mealCount = mealItems.size,
-            lastMealTimeStr = mealItems.firstOrNull()?.timeStr,
+            lastMealTimeStr = latestMeal?.timeStr,
             milkCount = milkItems.size,
-            lastMilkTimeStr = milkItems.firstOrNull()?.timeStr,
             snackCount = snackItems.size,
-            lastSnackTimeStr = snackItems.firstOrNull()?.timeStr,
             supplementDone = supplementItems.isNotEmpty(),
-            lastSupplementTimeStr = supplementItems.firstOrNull()?.timeStr,
+            lastSupplementTimeStr = latestSupplement?.timeStr,
             latestActionTimeStr = todayLogs.firstOrNull()?.time,
             stoolCount = normalStoolItems.size + looseStoolItems.size,
             looseStoolCount = looseStoolItems.size,
             urineCount = urineItems.size,
-            lastStoolTimeStr = normalStoolItems.firstOrNull()?.timeStr,
-            lastUrineTimeStr = urineItems.firstOrNull()?.timeStr,
-            lastLooseStoolTimeStr = looseStoolItems.firstOrNull()?.timeStr,
             latestConditionTag = latestConditionTag,
             latestConditionIcon = latestConditionIcon,
             latestConditionTimeStr = latestConditionTimeStr,
@@ -205,8 +200,155 @@ object CareSummaryCalculator {
             latestIntakeLabel = latestIntakeLabel,
             latestIntakeTimeStr = latestIntakeTimeStr,
             latestBowelSubtype = latestBowelSubtype,
-            latestBowelTimeStr = latestBowelTimeStr
+            latestBowelTimeStr = latestBowelTimeStr,
+            medicineCount = medicineItems.size,
+            feverMedCount = feverMedItems.size
         )
+    }
+
+    private data class IntakeCandidate(
+        val label: String,
+        val timeStr: String,
+        val minutes: Int?,
+        val sortTs: Long,
+        val order: Int
+    )
+
+    private fun isBetterCandidate(
+        candHasMin: Boolean,
+        candMin: Int,
+        candTimeMs: Long,
+        candId: Long,
+        candOrder: Int,
+        bestHasMin: Boolean,
+        bestMin: Int,
+        bestTimeMs: Long,
+        bestId: Long,
+        bestOrder: Int
+    ): Boolean {
+        if (candHasMin != bestHasMin) return candHasMin
+        if (candMin != bestMin) return candMin > bestMin
+        if (candTimeMs != bestTimeMs) return candTimeMs > bestTimeMs
+        if (candId != bestId) return candId > bestId
+        return candOrder < bestOrder
+    }
+
+    private fun selectLatestMeal(items: List<MealLog>): MealLog? {
+        var best: MealLog? = null
+        var bestHasMin = false
+        var bestMin = -1
+        var bestId = Long.MIN_VALUE
+        var bestOrder = Int.MAX_VALUE
+
+        items.forEachIndexed { idx, log ->
+            val minutes = TimeUtils.parseMinutesOfDay(log.timeStr)
+            val hasMin = minutes != null
+            val minVal = minutes ?: -1
+            if (best == null || isBetterCandidate(
+                    hasMin, minVal, 0L, log.id, idx,
+                    bestHasMin, bestMin, 0L, bestId, bestOrder
+                )
+            ) {
+                best = log
+                bestHasMin = hasMin
+                bestMin = minVal
+                bestId = log.id
+                bestOrder = idx
+            }
+        }
+        return best
+    }
+
+    private fun selectLatestHealth(items: List<HealthLog>): HealthLog? {
+        var best: HealthLog? = null
+        var bestHasMin = false
+        var bestMin = -1
+        var bestTimeMs = Long.MIN_VALUE
+        var bestId = Long.MIN_VALUE
+        var bestOrder = Int.MAX_VALUE
+
+        items.forEachIndexed { idx, log ->
+            val minutes = TimeUtils.parseMinutesOfDay(log.timeStr)
+                ?: TimeUtils.minutesOfDayFromEpoch(log.timeMs)
+            val hasMin = minutes != null
+            val minVal = minutes ?: -1
+            if (best == null || isBetterCandidate(
+                    hasMin, minVal, log.timeMs, log.id, idx,
+                    bestHasMin, bestMin, bestTimeMs, bestId, bestOrder
+                )
+            ) {
+                best = log
+                bestHasMin = hasMin
+                bestMin = minVal
+                bestTimeMs = log.timeMs
+                bestId = log.id
+                bestOrder = idx
+            }
+        }
+        return best
+    }
+
+    private fun selectLatestIntake(
+        todayMeals: List<MealLog>,
+        todayHealthLogs: List<HealthLog>
+    ): IntakeCandidate? {
+        val candidates = mutableListOf<IntakeCandidate>()
+        todayMeals.forEachIndexed { idx, log ->
+            val label = when (log.category) {
+                "간식·기타", "간식" -> "간식"
+                "우유" -> "우유"
+                "약" -> "약"
+                else -> return@forEachIndexed
+            }
+            candidates.add(
+                IntakeCandidate(
+                    label = label,
+                    timeStr = log.timeStr,
+                    minutes = TimeUtils.parseMinutesOfDay(log.timeStr),
+                    sortTs = log.id,
+                    order = idx
+                )
+            )
+        }
+        todayHealthLogs.forEachIndexed { idx, log ->
+            if (log.type != "fever_med") return@forEachIndexed
+            val resolvedTimeStr = log.timeStr.ifBlank {
+                if (log.timeMs > 0L) TimeUtils.getTimeStr(log.timeMs) else ""
+            }
+            candidates.add(
+                IntakeCandidate(
+                    label = FeverMedCalculator.shortLabelFor(log.medGroup),
+                    timeStr = resolvedTimeStr,
+                    minutes = TimeUtils.parseMinutesOfDay(log.timeStr)
+                        ?: TimeUtils.minutesOfDayFromEpoch(log.timeMs),
+                    sortTs = if (log.timeMs > 0L) log.timeMs else log.id,
+                    order = todayMeals.size + idx
+                )
+            )
+        }
+
+        var best: IntakeCandidate? = null
+        var bestHasMin = false
+        var bestMin = -1
+        var bestSortTs = Long.MIN_VALUE
+        var bestOrder = Int.MAX_VALUE
+
+        for (cand in candidates) {
+            val hasMin = cand.minutes != null
+            val minVal = cand.minutes ?: -1
+            if (best == null || isBetterCandidate(
+                    hasMin, minVal, cand.sortTs, 0L, cand.order,
+                    bestHasMin, bestMin, bestSortTs, 0L, bestOrder
+                )
+            ) {
+                best = cand
+                bestHasMin = hasMin
+                bestMin = minVal
+                bestSortTs = cand.sortTs
+                bestOrder = cand.order
+            }
+        }
+        return best
     }
 
     fun formatTodaySummaryLine(summary: TodaySummary): String {

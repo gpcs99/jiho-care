@@ -6,6 +6,7 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent"
     android:clickable="true"
+    android:contentDescription="바깥 영역을 눌러 팝업 닫기"
     android:focusable="true"
     android:padding="20dp">
 
@@ -22,278 +23,547 @@
         app:strokeColor="#E2E8F0"
         app:strokeWidth="1dp">
 
-        <LinearLayout
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:fillViewport="false"
+            android:scrollbars="vertical">
 
-            <TextView
-                android:id="@+id/tvPickerTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="😊 지호 컨디션 선택"
-                android:textColor="#0F172A"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvPickerSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="16dp"
-                android:gravity="center"
-                android:text="버튼을 누르면 바로 기록되고 창이 닫혀요"
-                android:textColor="#64748B"
-                android:textSize="14sp" />
-
-            <!-- Mode 1: Intake (Snack · Milk · Medicine) -->
             <LinearLayout
-                android:id="@+id/groupIntake"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:padding="20dp">
 
-                <LinearLayout
+                <TextView
+                    android:id="@+id/tvPickerTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
+                    android:gravity="center"
+                    android:text="😊 지호 컨디션 선택"
+                    android:textColor="#0F172A"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnIntakeSnack"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="🍪 간식"
-                        android:textColor="#92400E"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#FFFBEB"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#FCD34D"
-                        app:strokeWidth="1.2dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnIntakeMilk"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_weight="1"
-                        android:text="🍼 우유"
-                        android:textColor="#075985"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#F0F9FF"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#7DD3FC"
-                        app:strokeWidth="1.2dp" />
-                </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnIntakeMedicine"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginBottom="12dp"
-                    android:text="💊 약"
-                    android:textColor="#9F1239"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#FFF1F2"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="#FDA4AF"
-                    app:strokeWidth="1.5dp" />
-            </LinearLayout>
-
-            <!-- Mode 2: Bowel (Stool · Urine · Loose Stool) -->
-            <LinearLayout
-                android:id="@+id/groupBowel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <LinearLayout
+                <TextView
+                    android:id="@+id/tvPickerSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="16dp"
+                    android:gravity="center"
+                    android:text="버튼을 누르면 바로 기록되고 창이 닫혀요"
+                    android:textColor="#64748B"
+                    android:textSize="14sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnBowelStool"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="💩 대변"
-                        android:textColor="#78350F"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#FEF3C7"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#D97706"
-                        app:strokeWidth="1.2dp" />
+                <!-- Mode 1: Intake (Snack · Milk · Regular Medicine · Fever Med 2 Groups) -->
+                <LinearLayout
+                    android:id="@+id/groupIntake"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnBowelUrine"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_weight="1"
-                        android:text="💧 소변"
-                        android:textColor="#0369A1"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#E0F2FE"
-                        app:cornerRadius="16dp"
+                    <!-- Row 1: Snack / Milk -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnIntakeSnack"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="간식 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="🍪 간식"
+                            android:textColor="#92400E"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FFFBEB"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#FCD34D"
+                            app:strokeWidth="1.2dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnIntakeMilk"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="우유 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="🍼 우유"
+                            android:textColor="#075985"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#F0F9FF"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#7DD3FC"
+                            app:strokeWidth="1.2dp" />
+                    </LinearLayout>
+
+                    <!-- Row 2: Regular Medicine (stored in mealLogs category="약") -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnIntakeMedicine"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:clickable="true"
+                        android:contentDescription="일반약 감기약 시럽 처방약 기록"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:minHeight="64dp"
+                        app:cardBackgroundColor="#FFF1F2"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#FDA4AF"
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="💊 일반약"
+                                android:textColor="#9F1239"
+                                android:textSize="19sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="감기약 · 시럽 · 처방약"
+                                android:textColor="#BE123C"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Fever Med Section Header -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#E2E8F0" />
+
+                    <TextView
+                        android:id="@+id/tvFeverMedSectionHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:text="🌡️ 해열제 (교차복용 자동 연동)"
+                        android:textColor="#475569"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <!-- Row 3: Acetaminophen -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnIntakeAceta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:clickable="true"
+                        android:contentDescription="아세트아미노펜 해열제 기록"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:minHeight="64dp"
+                        app:cardBackgroundColor="#FFF1F2"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#FB7185"
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="🔴 아세트아미노펜"
+                                android:textColor="#9F1239"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="타이레놀 · 챔프 빨강 · 4시간 간격"
+                                android:textColor="#64748B"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvAcetaStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_chip_done"
+                                android:paddingStart="12dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="4dp"
+                                android:text="✅ 지금 복용 가능"
+                                android:textColor="#065F46"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Row 4: Ibuprofen / Dexibuprofen -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnIntakeIbu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:clickable="true"
+                        android:contentDescription="이부프로펜 덱시부프로펜 해열제 기록"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:minHeight="64dp"
+                        app:cardBackgroundColor="#F0F9FF"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
                         app:strokeColor="#38BDF8"
-                        app:strokeWidth="1.2dp" />
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="🔵 이부/덱시부프로펜"
+                                android:textColor="#075985"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="부루펜 · 맥시부펜 · 챔프 파랑 · 6시간 간격"
+                                android:textColor="#64748B"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvIbuStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_chip_done"
+                                android:paddingStart="12dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="12dp"
+                                android:paddingBottom="4dp"
+                                android:text="✅ 지금 복용 가능"
+                                android:textColor="#065F46"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnBowelLoose"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginBottom="12dp"
-                    android:text="⚠️ 묽은변"
-                    android:textColor="#9F1239"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#FFE4E6"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="#FB7185"
-                    app:strokeWidth="1.5dp" />
-            </LinearLayout>
-
-            <!-- Mode 3: Condition (Runny Nose · Cough · Fussy · Vomit · Good) -->
-            <LinearLayout
-                android:id="@+id/groupCondition"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="visible">
-
-                <!-- Symptom Row 1: Runny Nose / Cough -->
+                <!-- Mode 2: Bowel (Stool · Urine · Loose Stool) -->
                 <LinearLayout
+                    android:id="@+id/groupBowel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBowelStool"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="대변 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="💩 대변"
+                            android:textColor="#78350F"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FEF3C7"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#D97706"
+                            app:strokeWidth="1.2dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBowelUrine"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="소변 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="💧 소변"
+                            android:textColor="#0369A1"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#E0F2FE"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#38BDF8"
+                            app:strokeWidth="1.2dp" />
+                    </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCondRunnyNose"
+                        android:id="@+id/btnBowelLoose"
                         style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="🤧 콧물"
-                        android:textColor="#9F1239"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#FFF1F2"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#FECDD3"
-                        app:strokeWidth="1.2dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCondCough"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_weight="1"
-                        android:text="😷 기침"
-                        android:textColor="#9F1239"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#FFF1F2"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#FECDD3"
-                        app:strokeWidth="1.2dp" />
-                </LinearLayout>
-
-                <!-- Symptom Row 2: Fussy / Vomit -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCondFussy"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="🤒 보챔"
-                        android:textColor="#9A3412"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        app:backgroundTint="#FFF7ED"
-                        app:cornerRadius="16dp"
-                        app:strokeColor="#FED7AA"
-                        app:strokeWidth="1.2dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCondVomit"
-                        style="@style/Widget.Material3.Button.TonalButton"
-                        android:layout_width="0dp"
-                        android:layout_height="64dp"
-                        android:layout_weight="1"
-                        android:text="🤢 구토"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:contentDescription="묽은변 기록"
+                        android:minHeight="64dp"
+                        android:text="⚠️ 묽은변"
                         android:textColor="#9F1239"
                         android:textSize="20sp"
                         android:textStyle="bold"
                         app:backgroundTint="#FFE4E6"
                         app:cornerRadius="16dp"
-                        app:strokeColor="#FDA4AF"
-                        app:strokeWidth="1.2dp" />
+                        app:strokeColor="#FB7185"
+                        app:strokeWidth="1.5dp" />
                 </LinearLayout>
 
-                <!-- Full-Width Good Condition Button -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnCondGood"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                <!-- Mode 3: Condition (Runny Nose · Cough · Fussy · Vomit · Good) -->
+                <LinearLayout
+                    android:id="@+id/groupCondition"
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginBottom="12dp"
-                    android:text="😊 컨디션 좋음"
-                    android:textColor="#065F46"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#D1FAE5"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="#6EE7B7"
-                    app:strokeWidth="1.5dp" />
-            </LinearLayout>
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="visible">
 
-            <!-- Close Button -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPickerClose"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:text="닫기"
-                android:textColor="#475569"
-                android:textSize="17sp"
-                android:textStyle="bold"
-                app:cornerRadius="14dp"
-                app:strokeColor="#CBD5E1"
-                app:strokeWidth="1dp" />
-        </LinearLayout>
+                    <!-- Symptom Row 1: Runny Nose / Cough -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCondRunnyNose"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="콧물 증상 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="🤧 콧물"
+                            android:textColor="#9F1239"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FFF1F2"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#FECDD3"
+                            app:strokeWidth="1.2dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCondCough"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="기침 증상 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="😷 기침"
+                            android:textColor="#9F1239"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FFF1F2"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#FECDD3"
+                            app:strokeWidth="1.2dp" />
+                    </LinearLayout>
+
+                    <!-- Symptom Row 2: Fussy / Vomit -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCondFussy"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="보챔 증상 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="🤒 보챔"
+                            android:textColor="#9A3412"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FFF7ED"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#FED7AA"
+                            app:strokeWidth="1.2dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCondVomit"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:autoSizeMaxTextSize="20sp"
+                            android:autoSizeMinTextSize="13sp"
+                            android:autoSizeStepGranularity="1sp"
+                            android:autoSizeTextType="uniform"
+                            android:contentDescription="구토 증상 기록"
+                            android:maxLines="1"
+                            android:minHeight="64dp"
+                            android:text="🤢 구토"
+                            android:textColor="#9F1239"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="#FFE4E6"
+                            app:cornerRadius="16dp"
+                            app:strokeColor="#FDA4AF"
+                            app:strokeWidth="1.2dp" />
+                    </LinearLayout>
+
+                    <!-- Full-Width Good Condition Button -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCondGood"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:contentDescription="컨디션 좋음 기록"
+                        android:minHeight="64dp"
+                        android:text="😊 컨디션 좋음"
+                        android:textColor="#065F46"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#D1FAE5"
+                        app:cornerRadius="16dp"
+                        app:strokeColor="#6EE7B7"
+                        app:strokeWidth="1.5dp" />
+                </LinearLayout>
+
+                <!-- Saving Indicator -->
+                <LinearLayout
+                    android:id="@+id/layoutPickerSaving"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ProgressBar
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginEnd="8dp"
+                        android:indeterminate="true" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="저장 중..."
+                        android:textColor="#475569"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Close Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPickerClose"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="팝업 닫기"
+                    android:minHeight="52dp"
+                    android:text="닫기"
+                    android:textColor="#475569"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="#CBD5E1"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+        </ScrollView>
     </com.google.android.material.card.MaterialCardView>
 
 </FrameLayout>

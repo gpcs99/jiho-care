@@ -60,9 +60,7 @@ class TimeUtilsAndSummaryTest {
         assertEquals(1, summary.mealCount)
         assertEquals("오후 12:10", summary.lastMealTimeStr)
         assertEquals(1, summary.milkCount)
-        assertEquals("오전 10:30", summary.lastMilkTimeStr)
         assertEquals(1, summary.snackCount)
-        assertEquals("오후 3:20", summary.lastSnackTimeStr)
         assertTrue(summary.supplementDone)
         assertEquals("오후 7:30", summary.lastSupplementTimeStr)
         assertEquals(80 * 60_000L, summary.totalSleepMs)
@@ -72,8 +70,8 @@ class TimeUtilsAndSummaryTest {
         assertEquals(0, summary.urineCount)
         assertNull(summary.latestConditionTag)
         assertFalse(summary.hasAlertConditionToday)
-        assertEquals("우유", summary.latestIntakeLabel)
-        assertEquals("오전 10:30", summary.latestIntakeTimeStr)
+        assertEquals("간식", summary.latestIntakeLabel)
+        assertEquals("오후 3:20", summary.latestIntakeTimeStr)
         assertNull(summary.latestBowelSubtype)
         assertNull(summary.latestBowelTimeStr)
         assertEquals(
@@ -125,13 +123,10 @@ class TimeUtilsAndSummaryTest {
         assertEquals(2, summary.stoolCount) // 대변 1 + 묽은변 1
         assertEquals(1, summary.looseStoolCount)
         assertEquals(1, summary.urineCount)
-        assertEquals("오전 11:20", summary.lastStoolTimeStr)
-        assertEquals("오후 2:40", summary.lastUrineTimeStr)
-        assertEquals("오후 3:50", summary.lastLooseStoolTimeStr)
         assertEquals("묽은변", summary.latestBowelSubtype)
         assertEquals("오후 3:50", summary.latestBowelTimeStr)
-        assertEquals("우유", summary.latestIntakeLabel)
-        assertEquals("오전 10:00", summary.latestIntakeTimeStr)
+        assertEquals("간식", summary.latestIntakeLabel)
+        assertEquals("오후 3:00", summary.latestIntakeTimeStr)
         assertEquals("콧물", summary.latestConditionTag)
         assertEquals("🤧", summary.latestConditionIcon)
         assertEquals("오후 4:10", summary.latestConditionTimeStr)
@@ -306,5 +301,77 @@ class TimeUtilsAndSummaryTest {
         assertNull(emptyToday.latestIntakeTimeStr)
         assertNull(emptyToday.latestBowelSubtype)
         assertNull(emptyToday.latestBowelTimeStr)
+    }
+
+    @Test
+    fun parsesMinutesOfDayForKoreanLegacyAndInvalidFormats() {
+        assertEquals(5, TimeUtils.parseMinutesOfDay("오전 12:05"))
+        assertEquals(9 * 60 + 30, TimeUtils.parseMinutesOfDay("오전 9:30"))
+        assertEquals(12 * 60, TimeUtils.parseMinutesOfDay("오후 12:00"))
+        assertEquals(16 * 60 + 10, TimeUtils.parseMinutesOfDay("오후 4:10"))
+        assertEquals(0, TimeUtils.parseMinutesOfDay("00:00"))
+        assertEquals(15 * 60 + 20, TimeUtils.parseMinutesOfDay("15:20"))
+        assertNull(TimeUtils.parseMinutesOfDay(""))
+        assertNull(TimeUtils.parseMinutesOfDay("   "))
+        assertNull(TimeUtils.parseMinutesOfDay("오전 13:00"))
+        assertNull(TimeUtils.parseMinutesOfDay("24:00"))
+        assertNull(TimeUtils.parseMinutesOfDay("오후 3:99"))
+        assertNull(TimeUtils.parseMinutesOfDay("invalid"))
+    }
+
+    @Test
+    fun selectsLatestIntakeAndBowelByActualTimeAndIntegratesFeverMed() {
+        val today = "2026-12-20"
+        // Simulate retroactive web input: index 0 has earlier time than index 1
+        val state = CareBoardState(
+            mealLogs = listOf(
+                MealLog(id = 200, category = "우유", icon = "🍼", timeStr = "오전 9:00", dateKey = today),
+                MealLog(id = 100, category = "간식·기타", icon = "🍪", timeStr = "오후 3:20", dateKey = today),
+                MealLog(id = 101, category = "약", icon = "💊", timeStr = "오전 11:00", dateKey = today)
+            ),
+            healthLogs = listOf(
+                HealthLog(id = 300, type = "bowel", subtype = "대변", icon = "💩", timeStr = "오전 9:00", dateKey = today),
+                HealthLog(id = 250, type = "bowel", subtype = "소변", icon = "💧", timeStr = "오후 3:20", dateKey = today),
+                HealthLog(id = 240, type = "bowel", subtype = "묽은변", icon = "⚠️", timeStr = "오후 1:10", dateKey = today)
+            )
+        )
+        val summary = CareSummaryCalculator.summarize(state, today)
+        assertEquals("간식", summary.latestIntakeLabel)
+        assertEquals("오후 3:20", summary.latestIntakeTimeStr)
+        assertEquals(1, summary.medicineCount)
+        assertEquals(0, summary.feverMedCount)
+        assertEquals("소변", summary.latestBowelSubtype)
+        assertEquals("오후 3:20", summary.latestBowelTimeStr)
+        assertEquals(1, summary.looseStoolCount)
+
+        // Fever med in healthLogs overrides earlier mealLogs intake
+        val feverState = state.copy(
+            healthLogs = state.healthLogs + listOf(
+                HealthLog(
+                    id = 400,
+                    type = "fever_med",
+                    medGroup = FeverMedCalculator.GROUP_ACETAMINOPHEN,
+                    medName = FeverMedCalculator.NAME_ACETAMINOPHEN,
+                    timeStr = "오후 4:05",
+                    dateKey = today
+                )
+            )
+        )
+        val feverSummary = CareSummaryCalculator.summarize(feverState, today)
+        assertEquals("아세트", feverSummary.latestIntakeLabel)
+        assertEquals("오후 4:05", feverSummary.latestIntakeTimeStr)
+        assertEquals(1, feverSummary.feverMedCount)
+
+        // Invalid timeStr falls back behind valid time; equal valid timeMs ties break by id
+        val fallbackState = CareBoardState(
+            healthLogs = listOf(
+                HealthLog(id = 999, type = "bowel", subtype = "대변", timeStr = "invalid", timeMs = 0L, dateKey = today),
+                HealthLog(id = 500, type = "bowel", subtype = "소변", timeStr = "오전 10:00", timeMs = 1000L, dateKey = today),
+                HealthLog(id = 600, type = "bowel", subtype = "묽은변", timeStr = "오전 10:00", timeMs = 1000L, dateKey = today)
+            )
+        )
+        val fallbackSummary = CareSummaryCalculator.summarize(fallbackState, today)
+        assertEquals("묽은변", fallbackSummary.latestBowelSubtype)
+        assertEquals("오전 10:00", fallbackSummary.latestBowelTimeStr)
     }
 }
