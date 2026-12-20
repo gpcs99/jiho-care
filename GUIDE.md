@@ -8,9 +8,9 @@
   python -m http.server 8080
   ```
   브라우저에서 `http://localhost:8080` 접속
-- **순수 로직 단위 테스트 (Node.js 내장 `node:test`, 현재 30건):**
+- **순수 로직 · 배선 계약 단위 테스트 (Node.js 내장 `node:test`, 현재 36건):**
   ```powershell
-  node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs
+  node --test tests/wiringContract.test.mjs tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs
   ```
 
 ## 2. 디렉토리 구조
@@ -28,29 +28,30 @@ jiho-care/
 ├── css/
 │   └── styles.css             # 공통 스타일
 ├── js/
-│   ├── config.js              # Firebase 설정 및 공통 상수
+│   ├── config.js              # Firebase 설정 및 공통 상수 (ROLES, MEAL_CATEGORIES, MEAL_ICON_MAP 등)
 │   ├── state.js               # appState, 역할(setRole), Firestore/로컬 동기화
-│   ├── utils.js               # 날짜/시간 파싱·포맷, HTML 이스케이프
-│   ├── main.js                # 진입점, window 전역 핸들러 바인딩, 타이머
+│   ├── utils.js               # 날짜/시간 파싱·포맷·정렬, HTML 이스케이프
+│   ├── main.js                # 얇은 진입점 (레지스트리 모달·전역 핸들러 자동 등록, 롤오버, 타이머)
 │   ├── ui/
 │   │   ├── accordion.js       # 섹션 접기/펼치기, 상단 빠른 이동
+│   │   ├── logList.js         # 공용 "오늘/이전 기록 날짜별 그룹핑 + 접기/펼치기" 렌더러
 │   │   ├── modalManager.js    # 공통 모달 스택, 바깥 클릭(드래그/스와이프 방어), history/popstate 동기화
-│   │   ├── modals.js          # 8개 모달(healthEditModal 포함) 마크업 렌더링
-│   │   └── render.js          # 화면 전체 및 수면/식사/건강 섹션 렌더링
+│   │   ├── modals.js          # 등록된 도메인 모달 8종 HTML을 #modals-root에 마운트
+│   │   ├── render.js          # renderAll() 오케스트레이션, togglePastLogs() 및 섹션 렌더러 re-export
+│   │   └── toast.js           # 하단 토스트 및 1회성 되돌리기 버튼
 │   └── features/
-│       ├── daycare.js         # 등·하원, 외출, 시각 지정 기록, 알림 로그 수정/삭제
-│       ├── daycareHelpers.js  # 알림 로그 순수 정렬/상태 계산/외출 메모 시각 제거/중복 검사 헬퍼
-│       ├── health.js          # 체온·해열제·배변·컨디션 기록/수정/삭제 모달
-│       ├── healthHelpers.js   # 건강 기록 순수 시간/정렬/검증 헬퍼
-│       ├── sleep.js           # 수면 시간 트래커 및 시각 지정/수정/삭제
-│       ├── sleepVoice.js      # 순수 수면 음성 파서 및 구간·시각 추론(로컬/Gemini 공용)
-│       ├── meal.js            # 식사·우유·간식·약·영양제 기록·시간순 정렬 및 수정/삭제
-│       ├── checklist.js       # 공지 & 준비물 체크리스트
-│       ├── schedule.js        # 주간 보드, 월간 달력, 날짜별 돌봄 기록 추가
-│       ├── voiceTime.js       # 공용 한국어 음성 시각 파서(현재 시각 기준 과거 추론, 8h/16h 분리)
-│       ├── voiceIntent.js     # Web Speech 의도·해열제 계열·건강·식사 순수 라우터
-│       └── voice.js           # 음성 입력 (Gemini Flash AI 순차 분석 + Web Speech 폴백)
-├── tests/                     # Node.js 내장 node:test 순수 로직 단위 테스트 (APK 번들 제외)
+│       ├── registry.js        # 전체 도메인 feature 등록·모달·windowHandlers 자동 취합
+│       ├── summary/           # 상단 현재 상태 & 오늘 담당 요약 & 오늘 돌봄 요약 칩 (render, index)
+│       ├── daycare/           # 등·하원/외출/알림 로그 (helpers, actions, render, modal, index)
+│       ├── sleep/             # 수면 트래커 & 수면 음성 파서 (voiceParser, actions, render, modal, index)
+│       ├── meal/              # 식사·우유·간식·약·영양제 & 필터/검색 (actions, render, modal, index)
+│       ├── health/            # 체온·해열제 교차복용·배변·컨디션 (helpers, actions, render, modal, index)
+│       ├── checklist/         # 공지 & 반복 준비물 체크리스트 (actions, render, modal, index)
+│       ├── schedule/          # 주간 보드·월간 달력·날짜별 기록 (state, dayLogs, calendar, actions, render, modals, index)
+│       ├── report/            # 최근 7일 돌봄 리포트 (compute, render, index)
+│       ├── voice/             # 음성 입력 (timeParser, intentParser, geminiClient, executor, recorder, index)
+│       └── *Helpers.js / sleepVoice.js / voice*.js  # 기존 import 경로 100% 하위 호환 re-export 심
+├── tests/                     # Node.js 내장 node:test 단위·배선 계약 테스트 (APK 번들 제외)
 ├── index.html                 # 메인 레이아웃 및 앱 진입점
 ├── firebase-messaging-sw.js   # 백그라운드 푸시 알림 서비스 워커
 └── _redirects                 # Netlify SPA 라우팅 (`/* /index.html 200`)

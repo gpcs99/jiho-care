@@ -1,15 +1,22 @@
-import { appState, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
-import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
-import { buildDateKey } from '../utils.js';
+import { appState, getCurrentRole, runBoardTransaction, saveState } from '../../state.js';
+import { closeManagedModal, openManagedModal } from '../../ui/modalManager.js';
+import { buildDateKey } from '../../utils.js';
 
 let editingChecklistId = null;
 let addRepeatType = 'none';
 const addRepeatDays = new Set();
 let editRepeatType = 'none';
 const editRepeatDays = new Set();
+let lastChecklistId = 0;
 
 const VALID_REPEAT_TYPES = ['none', 'daily', 'weekly'];
 const DAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function nextChecklistId() {
+  const ts = Date.now();
+  lastChecklistId = ts > lastChecklistId ? ts : lastChecklistId + 1;
+  return lastChecklistId;
+}
 
 function normalizeRepeatConfig(type, daysIterable) {
   const safeType = VALID_REPEAT_TYPES.includes(type) ? type : 'none';
@@ -86,6 +93,24 @@ export function toggleChecklistRepeatDay(dayIdx, isEdit = false) {
   syncRepeatUI(isEdit);
 }
 
+export function addChecklistEntry(rawText, options = {}) {
+  const text = String(rawText ?? '').trim();
+  if (!text) return Promise.resolve(null);
+
+  const role = getCurrentRole();
+  const author = options.author || (options.whoSuffix ? `${role}${options.whoSuffix}` : role);
+  const newItem = {
+    id: nextChecklistId(),
+    text,
+    done: false,
+    author
+  };
+
+  return runBoardTransaction((state) => ({
+    checklist: [newItem, ...(state.checklist || [])]
+  }));
+}
+
 export function addChecklistItem(e) {
   if (e) e.preventDefault();
   const input = document.getElementById('memoInput');
@@ -95,7 +120,7 @@ export function addChecklistItem(e) {
 
   const config = normalizeRepeatConfig(addRepeatType, addRepeatDays);
   const newItem = {
-    id: Date.now(),
+    id: nextChecklistId(),
     text,
     done: false,
     author: getCurrentRole(),

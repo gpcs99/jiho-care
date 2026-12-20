@@ -1,7 +1,7 @@
-import { MAX_LOGS } from '../config.js';
-import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
-import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
-import { showToast } from '../ui/toast.js';
+import { MAX_LOGS } from '../../config.js';
+import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../../state.js';
+import { closeManagedModal, openManagedModal } from '../../ui/modalManager.js';
+import { showToast } from '../../ui/toast.js';
 import {
   compareDateTimeLogsDesc,
   formatDateTimeLabel,
@@ -9,7 +9,7 @@ import {
   getTimeStr,
   getTodayKey,
   parseKoTimeTo24
-} from '../utils.js';
+} from '../../utils.js';
 
 let editingMealId = null;
 let lastMealId = 0;

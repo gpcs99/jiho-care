@@ -1,23 +1,23 @@
-import { MAX_LOGS, ROLES } from '../config.js';
-import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
-import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
-import { showToast } from '../ui/toast.js';
+import { MAX_LOGS, ROLES } from '../../config.js';
+import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../../state.js';
+import { closeManagedModal, openManagedModal } from '../../ui/modalManager.js';
+import { showToast } from '../../ui/toast.js';
 import {
   buildDateKey,
   formatDateTimeLabel,
   formatTime24ToKo,
   formatTimeFromDate,
-  getTodayKey,
   getTimeStr,
+  getTodayKey,
   parseKoTimeTo24
-} from '../utils.js';
+} from '../../utils.js';
 import {
   computeStatusFromLogs,
   extractOutingMemo,
   findPriorOutingMemoForDate,
   hasDuplicateActionLog,
   sortActionLogsDesc
-} from './daycareHelpers.js';
+} from './helpers.js';
 
 export { computeStatusFromLogs, extractOutingMemo, sortActionLogsDesc };
 
@@ -118,6 +118,7 @@ export function recordDaycareAt(isDropoff, options = {}) {
       skipReason = isDropoff ? 'already_dropoff' : 'already_pickup';
       return null;
     }
+
     if (hasExplicitTime && hasDuplicateActionLog(state.logs, { dateKey, text, time })) {
       skipReason = 'duplicate';
       return null;

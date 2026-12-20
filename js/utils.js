@@ -78,6 +78,22 @@ export function compareDateTimeLogsDesc(a, b, timeField = 'timeStr') {
   return (Number(b?.id) || 0) - (Number(a?.id) || 0);
 }
 
+export function formatShortDate(dateKey) {
+  if (!dateKey || typeof dateKey !== 'string') return '';
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${Number(parts[1])}/${Number(parts[2])}`;
+}
+
+export function getSortableTime(timeStr) {
+  const t24 = parseKoTimeTo24(timeStr);
+  if (t24) return t24;
+  // 기존에 저장된 HH:MM 레거시 데이터 방어
+  const m = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (m) return `${String(Number(m[1])).padStart(2, '0')}:${m[2]}`;
+  return '99:99';
+}
+
 export function formatDateTimeLabel(dateKey, timeStr, todayKey = getTodayKey()) {
   const safeTime = String(timeStr || '').trim();
   if (

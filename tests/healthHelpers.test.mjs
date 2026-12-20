@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildTimeMsForDateKey,
+  computeFeverMedStatus,
   parseTimeInputHHMM,
   sortHealthLogsDesc
 } from '../js/features/healthHelpers.js';
@@ -60,4 +61,30 @@ test('sortHealthLogsDesc uses timeStr fallback when timeMs is missing', () => {
     sorted.map(l => l.id),
     [11, 12, 10]
   );
+});
+
+test('computeFeverMedStatus enforces 4h/6h same-group, 2h cross-group, and 24h window rules', () => {
+  const nowMs = localMs(2026, 12, 20, 14, 0);
+  const logs = [
+    // 1시간 전 아세트아미노펜 복용 (13:00) -> 같은 계열 17:00(3h 후), 이부 교차 15:00(1h 후)
+    { id: 2, type: 'fever_med', medGroup: 'acetaminophen', dose: '5ml', timeMs: localMs(2026, 12, 20, 13, 0), timeStr: '오후 1:00' },
+    // 25시간 전 이부프로펜 복용 -> 24시간 윈도우 밖이므로 무시
+    { id: 1, type: 'fever_med', medGroup: 'ibuprofen', dose: '4ml', timeMs: localMs(2026, 12, 19, 13, 0), timeStr: '오후 1:00' }
+  ];
+
+  const status = computeFeverMedStatus(logs, nowMs);
+  assert.equal(status.hasRecentLogs, true);
+  assert.equal(status.acetaminophen.canTakeNow, false);
+  assert.equal(status.acetaminophen.remainingMs, 3 * 60 * 60 * 1000);
+  assert.equal(status.acetaminophen.dose, '5ml');
+
+  assert.equal(status.ibuprofen.lastTimeMs, null);
+  assert.equal(status.ibuprofen.canTakeNow, false);
+  assert.equal(status.ibuprofen.remainingMs, 1 * 60 * 60 * 1000);
+
+  // 2시간 경과 (15:00) 시점: 이부프로펜 교차 복용 가능, 아세트아미노펜은 2시간 남음
+  const after2h = computeFeverMedStatus(logs, localMs(2026, 12, 20, 15, 0));
+  assert.equal(after2h.ibuprofen.canTakeNow, true);
+  assert.equal(after2h.acetaminophen.canTakeNow, false);
+  assert.equal(after2h.acetaminophen.remainingMs, 2 * 60 * 60 * 1000);
 });

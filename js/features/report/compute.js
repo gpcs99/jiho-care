@@ -1,5 +1,5 @@
-import { DAY_NAMES } from '../config.js';
-import { buildDateKey, formatDuration } from '../utils.js';
+import { DAY_NAMES } from '../../config.js';
+import { buildDateKey, formatDuration } from '../../utils.js';
 
 const REPORT_DAYS = 7;
 const HIGH_FEVER_TEMP_C = 38.0;

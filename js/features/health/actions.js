@@ -1,19 +1,19 @@
-import { MAX_LOGS } from '../config.js';
-import { appState, buildCareEvent, getCurrentRole, runBoardTransaction } from '../state.js';
-import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
-import { showToast } from '../ui/toast.js';
+import { MAX_LOGS } from '../../config.js';
+import { appState, buildCareEvent, getCurrentRole, runBoardTransaction } from '../../state.js';
+import { closeManagedModal, openManagedModal } from '../../ui/modalManager.js';
+import { showToast } from '../../ui/toast.js';
 import {
   buildDateKey,
   formatDateTimeLabel,
   formatTime24ToKo,
   formatTimeFromDate,
-  getTodayKey,
   parseKoTimeTo24,
   toTimeInputValue
-} from '../utils.js';
+} from '../../utils.js';
 import {
   BOWEL_ICON_MAP,
   buildTimeMsForDateKey,
+  computeFeverMedStatus,
   CONDITION_ICON_MAP,
   CROSS_GROUP_INTERVAL_MS,
   FEVER_MED_GROUPS,
@@ -23,10 +23,11 @@ import {
   MIN_TEMP_C,
   parseTimeInputHHMM,
   sortHealthLogsDesc
-} from './healthHelpers.js';
+} from './helpers.js';
 
 export {
   buildTimeMsForDateKey,
+  computeFeverMedStatus,
   CROSS_GROUP_INTERVAL_MS,
   FEVER_MED_GROUPS,
   FEVER_MED_WINDOW_MS,
@@ -49,62 +50,6 @@ function nextHealthId() {
 function resolveEntryDate(customTimeMs) {
   const ts = Number(customTimeMs);
   return Number.isFinite(ts) && ts > 0 ? new Date(ts) : new Date();
-}
-
-export function computeFeverMedStatus(healthLogs, nowMs = Date.now()) {
-  const list = Array.isArray(healthLogs) ? healthLogs : [];
-  let lastAceta = null;
-  let lastIbu = null;
-
-  for (const log of list) {
-    if (!log || log.type !== 'fever_med') continue;
-    const timeMs = Number(log.timeMs);
-    if (!Number.isFinite(timeMs)) continue;
-    const ageMs = nowMs - timeMs;
-    if (ageMs < -60000 || ageMs > FEVER_MED_WINDOW_MS) continue;
-
-    if (log.medGroup === 'acetaminophen') {
-      if (!lastAceta || timeMs > lastAceta.timeMs) lastAceta = log;
-    } else if (log.medGroup === 'ibuprofen') {
-      if (!lastIbu || timeMs > lastIbu.timeMs) lastIbu = log;
-    }
-  }
-
-  const buildGroupStatus = (groupKey, sameLast, otherLast) => {
-    const meta = FEVER_MED_GROUPS[groupKey];
-    const candidates = [];
-    if (sameLast) {
-      candidates.push(Number(sameLast.timeMs) + meta.sameIntervalMs);
-    }
-    if (otherLast) {
-      candidates.push(Number(otherLast.timeMs) + CROSS_GROUP_INTERVAL_MS);
-    }
-
-    const nextAvailableMs = candidates.length > 0 ? Math.max(...candidates) : null;
-    const remainingMs = nextAvailableMs !== null ? Math.max(0, nextAvailableMs - nowMs) : 0;
-    const canTakeNow = remainingMs === 0;
-    const nextTimeStr = nextAvailableMs !== null ? formatTimeFromDate(new Date(nextAvailableMs)) : '';
-
-    return {
-      medGroup: groupKey,
-      medName: meta.name,
-      lastTimeMs: sameLast ? Number(sameLast.timeMs) : null,
-      lastTimeStr: sameLast
-        ? (sameLast.timeStr || formatTimeFromDate(new Date(Number(sameLast.timeMs))))
-        : '',
-      dose: sameLast ? (sameLast.dose || '') : '',
-      nextAvailableMs,
-      nextTimeStr,
-      remainingMs,
-      canTakeNow
-    };
-  };
-
-  return {
-    hasRecentLogs: Boolean(lastAceta || lastIbu),
-    acetaminophen: buildGroupStatus('acetaminophen', lastAceta, lastIbu),
-    ibuprofen: buildGroupStatus('ibuprofen', lastIbu, lastAceta)
-  };
 }
 
 export function undoHealthLog(entryId) {

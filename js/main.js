@@ -1,104 +1,20 @@
-import {
-  addChecklistItem,
-  closeChecklistEditModal,
-  closeChecklistEditModalDom,
-  deleteCheck,
-  openChecklistEditModal,
-  resetRecurringChecklistIfNeeded,
-  saveChecklistEdit,
-  setChecklistRepeatType,
-  toggleCheck,
-  toggleChecklistRepeatDay
-} from './features/checklist.js';
-import {
-  closeHealthEditModal,
-  closeHealthEditModalDom,
-  deleteEditingHealthLog,
-  deleteHealthLog,
-  openHealthEditModal,
-  recordBowel,
-  recordCondition,
-  recordFeverMed,
-  recordTemperature,
-  saveHealthEdit
-} from './features/health.js';
-import {
-  clearLogs,
-  closeActionLogEditModal,
-  closeActionLogEditModalDom,
-  deleteActionLog,
-  deleteEditingActionLog,
-  openActionLogEditModal,
-  recordAction,
-  saveActionLogEdit,
-  toggleDaycare,
-  toggleOuting
-} from './features/daycare.js';
-import {
-  closeMealEditModal,
-  closeMealEditModalDom,
-  deleteMealLog,
-  openMealEditModal,
-  recordMeal,
-  saveMealEdit
-} from './features/meal.js';
-import {
-  changeCalendarMonth,
-  clearCalendarSelection,
-  closeCalendarModal,
-  closeCalendarModalDom,
-  closeDayLogAddModal,
-  closeDayLogAddModalDom,
-  closeModal,
-  closeModalDom,
-  navigateEditDay,
-  openBatchEditModal,
-  openCalendarModal,
-  openDayLogAddModal,
-  openEditModal,
-  saveDayLogAdd,
-  saveDaySchedule,
-  syncCalendarMonthIfClosed,
-  toggleCalendarDateSelection,
-  toggleCalendarMultiSelect,
-  toggleDayLogAddFields,
-  toggleHolidayMode
-} from './features/schedule.js';
-import {
-  closeSleepEditModal,
-  closeSleepEditModalDom,
-  deleteSleepLog,
-  openSleepLogEdit,
-  openSleepStartEdit,
-  saveSleepEdit,
-  toggleSleep
-} from './features/sleep.js';
-import { configureGeminiKey, startVoiceInput } from './features/voice.js';
+import { resetRecurringChecklistIfNeeded } from './features/checklist/actions.js';
+import { renderHealthSection } from './features/health/render.js';
+import { getAllModals, getAllWindowHandlers } from './features/registry.js';
+import { navigateEditDay, saveDaySchedule } from './features/schedule/actions.js';
+import { changeCalendarMonth, syncCalendarMonthIfClosed } from './features/schedule/calendar.js';
 import { appState, getCurrentRole, initSync, isWeekend, refreshDateContext, setRole, todayStr } from './state.js';
 import { jumpToSection, setSectionOpen, syncNavActiveStates, toggleSection } from './ui/accordion.js';
 import { closeTopModal, getTopModalId, registerModal } from './ui/modalManager.js';
 import { mountModals } from './ui/modals.js';
-import {
-  renderAll,
-  renderHealthSection,
-  resetMealFilters,
-  setMealCategoryFilter,
-  setMealSearchQuery,
-  setMealViewMode,
-  togglePastLogs
-} from './ui/render.js';
+import { renderAll, togglePastLogs } from './ui/render.js';
 import { formatDuration } from './utils.js';
 
-// 1. 모달 마크업 마운트 및 공통 모달 스택 매니저 등록 (총 8종)
+// 1. 모달 마크업 마운트 및 공통 모달 스택 매니저 자동 등록 (총 8종)
 mountModals();
-registerModal('calendarModal', closeCalendarModalDom);
-registerModal('editModal', closeModalDom);
-registerModal('mealEditModal', closeMealEditModalDom);
-registerModal('sleepEditModal', closeSleepEditModalDom);
-registerModal('checklistEditModal', closeChecklistEditModalDom);
-registerModal('actionLogEditModal', closeActionLogEditModalDom);
-registerModal('dayLogAddModal', closeDayLogAddModalDom);
-registerModal('healthEditModal', closeHealthEditModalDom);
+for (const modal of getAllModals()) {
+  registerModal(modal.id, modal.onCloseDom);
+}
 
 // 2. 상단 날짜 및 주말 라벨 초기화 / 자정 롤오버 동기화
 function syncDateHeaderUI() {
@@ -138,72 +54,14 @@ syncDateHeaderUI();
 setRole(getCurrentRole());
 syncNavActiveStates();
 
-// 4. HTML 인라인 이벤트용 전역 핸들러 등록
+// 4. HTML 인라인 이벤트용 전역 핸들러 자동 등록
 Object.assign(window, {
   setSectionOpen,
   toggleSection,
   jumpToSection,
   setRole,
-  recordAction,
-  toggleDaycare,
-  toggleOuting,
-  deleteActionLog,
-  clearLogs,
-  openActionLogEditModal,
-  closeActionLogEditModal,
-  saveActionLogEdit,
-  deleteEditingActionLog,
-  toggleSleep,
-  deleteSleepLog,
-  openSleepStartEdit,
-  openSleepLogEdit,
-  closeSleepEditModal,
-  saveSleepEdit,
-  recordMeal,
-  openMealEditModal,
-  closeMealEditModal,
-  saveMealEdit,
-  deleteMealLog,
-  addChecklistItem,
-  toggleCheck,
-  openChecklistEditModal,
-  closeChecklistEditModal,
-  saveChecklistEdit,
-  deleteCheck,
-  setChecklistRepeatType,
-  toggleChecklistRepeatDay,
-  recordTemperature,
-  recordFeverMed,
-  recordBowel,
-  recordCondition,
-  openHealthEditModal,
-  closeHealthEditModal,
-  saveHealthEdit,
-  deleteEditingHealthLog,
-  deleteHealthLog,
-  startVoiceInput,
-  configureGeminiKey,
-  openEditModal,
-  navigateEditDay,
-  openBatchEditModal,
-  closeModal,
-  toggleHolidayMode,
-  saveDaySchedule,
-  openDayLogAddModal,
-  closeDayLogAddModal,
-  toggleDayLogAddFields,
-  saveDayLogAdd,
-  openCalendarModal,
-  closeCalendarModal,
-  changeCalendarMonth,
-  toggleCalendarMultiSelect,
-  clearCalendarSelection,
-  toggleCalendarDateSelection,
-  setMealViewMode,
-  setMealCategoryFilter,
-  setMealSearchQuery,
-  resetMealFilters,
-  togglePastLogs
+  togglePastLogs,
+  ...getAllWindowHandlers()
 });
 
 // 5. Firebase / 로컬 동기화 시작
