@@ -149,7 +149,7 @@ export function handleVoiceTranscript(rawText) {
 }
 
 const GEMINI_KEY_STORAGE = 'jiho_gemini_api_key';
-const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 const MAX_RECORDING_MS = 60000;
 
 let activeRecorder = null;
