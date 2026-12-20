@@ -4,21 +4,22 @@
 
 | 기능 영역 | 담당 파일 | 주요 함수 / 역할 |
 |---|---|---|
-| 앱 진입점 & 전역 핸들러 | `js/main.js` | 모달 마운트, 날짜/역할 초기화, `window.*` 바인딩, 30초 수면 경과·해열제 교차복용 타이머, 자정 롤오버 시 반복 준비물 자동 초기화, 달력/수정 모달 키보드(ESC/ENTER)·스와이프 |
+| 앱 진입점 & 전역 핸들러 | `js/main.js` | 모달 마운트 및 8종 `registerModal`, 날짜/역할 초기화, `window.*` 바인딩, 30초 수면 경과·해열제 교차복용 타이머, 자정 롤오버 시 반복 준비물 자동 초기화, `modalManager` 통합 키보드(ESC/ENTER)·스와이프 |
 | 설정 & 상수 | `js/config.js` | `firebaseConfig`, `DAY_NAMES`, `ROLES`, `MAX_LOGS`(300), `RECENT_DISPLAY_LIMIT`(10) |
 | 상태 & 동기화 | `js/state.js` | `appState`(`healthLogs` 포함), `saveState()`, `runBoardTransaction()`, `initSync(renderCallback, onInitialSyncCallback)`, `setRole()`, `weekDates` |
 | 유틸리티 | `js/utils.js` | 날짜/시간 포맷(`buildDateKey`, `getTodayKey`, `getTimeStr`, `formatTimeFromDate`, `parseVoiceTime`, `parseKoTimeTo24`), `escapeHtml`, `getPersonBadge` |
 | 등·하원 / 외출 | `js/features/daycare.js` | `toggleDaycare()`, `toggleOuting()`, `undoActionRecord()`, `recalcStatusFromLogs()`, 로그 수정/삭제 모달 |
-| 수면 트래커 | `js/features/sleep.js` | `toggleSleep()`, `undoSleepStart()`, `undoSleepEnd()`, `openSleepStartEdit()`, `openSleepLogEdit()`, `saveSleepEdit()`, `deleteSleepLog()` |
+| 수면 트래커 | `js/features/sleep.js`, `js/features/sleepVoice.js` | `toggleSleep()`, `startSleepAt()`, `endSleepAt()`, `recordSleepRange()`, `sortSleepLogsDesc()`, `undoSleepStart()`/`undoSleepStartAdjust()`/`undoSleepEnd()`/`undoSleepRangeLog()`, 수면 시간 수정 모달, DOM/Firebase 무의존 수면 음성 파서(`parseSleepVoiceCommand`, `resolveGeminiSleepAction`) |
 | 식사·간식·약·영양제 | `js/features/meal.js` | `recordMeal()`, `recordMealWithNote()`, `undoMealRecord()`, `openMealEditModal()`, `saveMealEdit()`, `deleteMealLog()` |
-| 건강·체온·해열제·배변 | `js/features/health.js` | `computeFeverMedStatus()`, `recordTemperature()`, `recordFeverMed()`, `recordBowel()`, `recordCondition()`, `undoHealthLog()`, `deleteHealthLog()` |
+| 건강·체온·해열제·배변 | `js/features/health.js`, `js/features/healthHelpers.js` | `computeFeverMedStatus()`, `recordTemperature()`, `recordFeverMed()`, `recordBowel()`, `recordCondition()`, 4종(배변[대변·소변·묽은변]·체온·해열제·컨디션) 수정 모달(`openHealthEditModal()`, `saveHealthEdit()`, `deleteEditingHealthLog()`, 닫기 시 입력 초기화), `undoHealthLog()`, `deleteHealthLog()`(트랜잭션), 순수 헬퍼(`buildTimeMsForDateKey`, `sortHealthLogsDesc`, `parseTimeInputHHMM`) |
 | 공지 & 반복 준비물 | `js/features/checklist.js` | `addChecklistItem()`, `toggleCheck()`, `openChecklistEditModal()`, `saveChecklistEdit()`, `deleteCheck()`, `setChecklistRepeatType()`, `toggleChecklistRepeatDay()`, `resetRecurringChecklistIfNeeded()` |
-| 주간 보드 & 달력 | `js/features/schedule.js` | `openEditModal()`, `navigateEditDay()`, `openBatchEditModal()`, `saveDaySchedule()`, `renderModalDayLogs()`(`healthLogs` 포함), `openDayLogAddModal()`, `openCalendarModal()`, `toggleCalendarMultiSelect()`, `renderCalendar()` |
+| 주간 보드 & 달력 | `js/features/schedule.js` | `openEditModal()`, `navigateEditDay()`, `openBatchEditModal()`(`modalManager` 연동), `saveDaySchedule()`, `renderModalDayLogs()`(`healthLogs` 클릭 수정·즉시 갱신 포함), `openDayLogAddModal()`, `openCalendarModal()`, `toggleCalendarMultiSelect()`, `renderCalendar()` |
 | 주간 돌봄 리포트 | `js/features/report.js` | `computeWeeklyReport()` (최근 7일 수면 평균·식사/우유/간식 평균·영양제/등원/발열 일수·일별 수면 막대 비율 계산) |
-| 음성 입력 | `js/features/voice.js` | `startVoiceInput()`, `handleVoiceTranscript()` (체온·대변/소변 인식 포함) |
-| 화면 렌더링 | `js/ui/render.js` | `renderAll()`, `renderTodayCareStats()`, `renderSleepSection()`, `renderMealSection()`, `renderHealthSection()`, `renderWeeklyReport()`, `togglePastLogs()` (당일 기록 기본 표시 + 이전 기록 날짜별 묶음 토글), `setMealViewMode()`, `setMealCategoryFilter()`/`setMealSearchQuery()`/`resetMealFilters()`, 섹션 헤더 상태 배지 |
+| 음성 입력 | `js/features/voice.js` | `startVoiceInput()`, `handleVoiceTranscript()` (`parseSleepVoiceCommand` 연동 · 체온·대변/소변 인식), Gemini AI 분석(현재 기준 시각 주입 + 수면 `start`/`end`/`range`/`toggle` + `time`/`endTime` 스펙 + `feedbackShown` 토스트 덮어쓰기 방지) |
+| 화면 렌더링 | `js/ui/render.js` | `renderAll()`, `renderTodayCareStats()`, `renderSleepSection()`, `renderMealSection()`, `renderHealthSection()`(행 클릭 수정), `renderWeeklyReport()`, `togglePastLogs()` (당일 기록 기본 표시 + 이전 기록 날짜별 묶음 토글), `setMealViewMode()`, `setMealCategoryFilter()`/`setMealSearchQuery()`/`resetMealFilters()`, 섹션 헤더 상태 배지 |
 | 하단 토스트 | `js/ui/toast.js` | `showToast()`, `dismissToast()` (성공/오류/정보 공용 하단 토스트 및 1회성 `[되돌리기]` 액션 버튼) |
-| 모달 마크업 | `js/ui/modals.js` | 7개 모달 HTML을 `#modals-root`에 마운트 (`mountModals()`) |
+| 모달 스택 & 히스토리 | `js/ui/modalManager.js` | 8개 모달 스택, `history.pushState`/`popstate` 비동기 직렬화(`committedTokens`·FIFO 큐·`waitingPopstate`, Android WebView 뒤로가기 호환), 드래그·스와이프 방어 바깥 클릭 닫기, body 스크롤 잠금, 포커스 복원 |
+| 모달 마크업 | `js/ui/modals.js` | 8개 모달(`healthEditModal` `novalidate` 포함) HTML을 `#modals-root`에 마운트 (`mountModals()`), `z-40`/`z-50`/`z-[60]` 계층화(`#toastContainer: z-[70]`) 및 `max-h-[85vh] overflow-y-auto` |
 | 아코디언 & 이동 | `js/ui/accordion.js` | `setSectionOpen()`, `toggleSection()`, `jumpToSection()`, `syncNavActiveStates()` (빠른 이동 바 활성 표시 동기화) |
 
 ## 2. 안드로이드 앱 모듈 매핑 (`android/`)
@@ -37,7 +38,13 @@
 
 ### 음성 입력 자동 분류 순서 (`js/features/voice.js`)
 1. **요일 일정 (`월~일요일`)**: `연장`, `휴가`, `휴원`, `방문` 키워드 감지 시 해당 요일 일정 체크 및 메모 추가
-2. **수면**: `수면 시작/잠들었/낮잠 시작/자러` ↔ `수면 끝/일어났/깼어`
+2. **수면 (`js/features/sleepVoice.js` → `js/features/sleep.js`)**:
+   - 시작 시각 지정(`"9시에 잤어"`, `"30분 전에 잤어"`, `"어제 밤 10시에 잤어"`, `"방금 잤어"`) → `startSleepAt()` (이미 수면 중이면 시작 시각 보정 + `[되돌리기]`)
+   - 기상 시각 지정(`"7시에 일어났어"`, `"방금 일어났어"`) → `endSleepAt()` (비수면 시 안내 토스트)
+   - 구간 동시 지정(`"2시부터 4시까지 잤어"`, `"밤 10시에 자서 아침 7시에 일어났어"`, `"어제 밤 8시부터 아침 9시까지 잤어"`, `"어제 오전 10시부터 오후 1시까지 잤어"`, `"30분 전에 자서 방금 일어났어"`, `"1시 반에 잠들어서 3시 반에 일어났어"`, `"2시에 잠자고 4시에 일어났어"`) → `recordSleepRange()` (`yesterday` 24시간 분 단위 상속·진행 중 수면과 겹침 방어)
+   - 시각 미지정 토글(`"잤어"`, `"수면 시작"`, `"일어났어"`, `"기상"`, `"수면"`) → `toggleSleep()`
+   - `낮잠이불`, `잠옷`, `혼자서`, `피자고구마` 등 일반 명사·비수면 문장은 단어 경계로 오탐을 방지해 다음 단계 통과
+   - 단위 테스트: `node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs` (15건)
 3. **등·하원**: `등원` ↔ `하원`
 4. **외출**: `외출.*(돌아왔|복귀|도착|끝|마쳤)|집 도착` → 복귀 / 그 외 `외출` → 장소 추출(`extractOutingMemo`) 후 외출 기록
 5. **식사·약류 (순서 주의)**:

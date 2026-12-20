@@ -1,7 +1,10 @@
 import { MAX_LOGS } from '../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { showToast } from '../ui/toast.js';
-import { formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../utils.js';
+import { buildDateKey, formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../utils.js';
+
+const MAX_SLEEP_DURATION_MS = 18 * 60 * 60 * 1000;
 
 let editingSleepLogId = null;
 let lastSleepTs = 0;
@@ -10,6 +13,11 @@ function nextSleepTs() {
   const ts = Date.now();
   lastSleepTs = ts > lastSleepTs ? ts : lastSleepTs + 1;
   return lastSleepTs;
+}
+
+export function sortSleepLogsDesc(logs) {
+  const list = Array.isArray(logs) ? [...logs] : [];
+  return list.sort((a, b) => (Number(b?.endTime) || Number(b?.id) || 0) - (Number(a?.endTime) || Number(a?.id) || 0));
 }
 
 export function undoSleepStart(startTime) {
@@ -46,6 +54,257 @@ export function undoSleepEnd(logId, prevStartTime, prevStartStr) {
   }).then((res) => {
     if (res) {
       showToast('방금 기록을 취소했어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
+
+export function undoSleepStartAdjust(expectedStartTime, prevStartTime, prevStartStr) {
+  return runBoardTransaction((state) => {
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (!curSleep.isSleeping || curSleep.startTime !== expectedStartTime) return null;
+    return {
+      sleepState: {
+        isSleeping: true,
+        startTime: prevStartTime,
+        startStr: prevStartStr
+      }
+    };
+  }).then((res) => {
+    if (res) {
+      showToast('수면 시작 시간을 원래대로 되돌렸어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
+
+export function undoSleepRangeLog(logId) {
+  return runBoardTransaction((state) => {
+    const currentLogs = state.sleepLogs || [];
+    const nextLogs = currentLogs.filter(log => log.id !== logId);
+    if (nextLogs.length === currentLogs.length) return null;
+    return {
+      sleepLogs: nextLogs
+    };
+  }).then((res) => {
+    if (res) {
+      showToast('방금 기록을 취소했어요', { type: 'info', durationMs: 2500 });
+    }
+    return res;
+  });
+}
+
+export function startSleepAt(startMs, options = {}) {
+  const rawMs = Number(startMs);
+  if (!Number.isFinite(rawMs)) return Promise.resolve(null);
+  const safeStartMs = Math.min(rawMs, Date.now());
+  const startStr = formatTimeFromDate(new Date(safeStartMs));
+  const role = getCurrentRole();
+
+  let adjustedFrom = null;
+  let startedFresh = false;
+
+  return runBoardTransaction((state) => {
+    startedFresh = false;
+    adjustedFrom = null;
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (!curSleep.isSleeping) {
+      startedFresh = true;
+      return {
+        sleepState: {
+          isSleeping: true,
+          startTime: safeStartMs,
+          startStr
+        },
+        lastEvent: buildCareEvent('sleep', '🌙 지호 수면 시작', `${startStr} · ${role}`, role)
+      };
+    }
+
+    adjustedFrom = {
+      prevStartTime: curSleep.startTime,
+      prevStartStr: curSleep.startStr || ''
+    };
+    return {
+      sleepState: {
+        isSleeping: true,
+        startTime: safeStartMs,
+        startStr
+      }
+    };
+  }).then((res) => {
+    if (!res) return res;
+    if (startedFresh) {
+      showToast(`🌙 수면 시작 기록됨 (${startStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepStart(safeStartMs)
+      });
+    } else if (adjustedFrom) {
+      const { prevStartTime, prevStartStr } = adjustedFrom;
+      showToast(`🌙 수면 시작 시간을 ${startStr}으로 수정했어요`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepStartAdjust(safeStartMs, prevStartTime, prevStartStr)
+      });
+    }
+    return res;
+  });
+}
+
+export function endSleepAt(endMs, options = {}) {
+  const rawMs = Number(endMs);
+  if (!Number.isFinite(rawMs)) return Promise.resolve(null);
+  const safeEndMs = Math.min(rawMs, Date.now());
+  const endStr = formatTimeFromDate(new Date(safeEndMs));
+  const dateKey = buildDateKey(new Date(safeEndMs));
+  const role = getCurrentRole();
+  const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
+  const logId = nextSleepTs();
+
+  let rejectReason = null;
+  let rejectMeta = null;
+  let createdLog = null;
+
+  return runBoardTransaction((state) => {
+    rejectReason = null;
+    rejectMeta = null;
+    createdLog = null;
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (!curSleep.isSleeping) {
+      rejectReason = 'not_sleeping';
+      return null;
+    }
+
+    const startMs = Number(curSleep.startTime) || safeEndMs;
+    const startStr = curSleep.startStr || formatTimeFromDate(new Date(startMs));
+    if (safeEndMs < startMs) {
+      rejectReason = 'before_start';
+      rejectMeta = { startStr };
+      return null;
+    }
+
+    const durationMs = Math.max(0, safeEndMs - startMs);
+    const durationStr = formatDuration(durationMs);
+    const newLog = {
+      id: logId,
+      startTime: startMs,
+      endTime: safeEndMs,
+      startStr,
+      endStr,
+      durationMs,
+      durationStr,
+      dateKey,
+      who
+    };
+    createdLog = newLog;
+
+    return {
+      sleepState: { isSleeping: false, startTime: null, startStr: '' },
+      sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
+      lastEvent: buildCareEvent('sleep', '☀️ 지호 기상', `${endStr} (${durationStr}) · ${role}`, role)
+    };
+  }).then((res) => {
+    if (!res && rejectReason === 'not_sleeping') {
+      showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", {
+        type: 'info',
+        durationMs: 5000
+      });
+      return null;
+    }
+    if (!res && rejectReason === 'before_start') {
+      showToast(`기상 시각(${endStr})이 수면 시작(${rejectMeta?.startStr || ''})보다 빨라요. 수면 기록을 확인해 주세요.`, {
+        type: 'error',
+        durationMs: 5000
+      });
+      return null;
+    }
+    if (res && createdLog) {
+      showToast(`☀️ 기상 기록됨 (${endStr} · ${createdLog.durationStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepEnd(createdLog.id, createdLog.startTime, createdLog.startStr)
+      });
+    }
+    return res;
+  });
+}
+
+export function recordSleepRange(startMs, endMs, options = {}) {
+  const safeStartMs = Number(startMs);
+  const safeEndMs = Number(endMs);
+  const nowMs = Date.now();
+  if (
+    !Number.isFinite(safeStartMs) ||
+    !Number.isFinite(safeEndMs) ||
+    safeEndMs <= safeStartMs ||
+    safeEndMs - safeStartMs > MAX_SLEEP_DURATION_MS ||
+    safeEndMs > nowMs + 60000
+  ) {
+    showToast('수면 구간 시간을 다시 확인해 주세요. (최대 18시간 이내)', {
+      type: 'error',
+      durationMs: 4500
+    });
+    return Promise.resolve(null);
+  }
+
+  const clampedEndMs = Math.min(safeEndMs, nowMs);
+  const durationMs = Math.max(0, clampedEndMs - safeStartMs);
+  if (durationMs < 60000) {
+    showToast('수면 시간은 1분 이상으로 말씀해 주세요.', {
+      type: 'error',
+      durationMs: 4000
+    });
+    return Promise.resolve(null);
+  }
+
+  const startStr = formatTimeFromDate(new Date(safeStartMs));
+  const endStr = formatTimeFromDate(new Date(clampedEndMs));
+  const durationStr = formatDuration(durationMs);
+  const dateKey = buildDateKey(new Date(clampedEndMs));
+  const role = getCurrentRole();
+  const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
+  const logId = nextSleepTs();
+
+  let overlapStartStr = null;
+
+  return runBoardTransaction((state) => {
+    overlapStartStr = null;
+    const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
+    if (curSleep.isSleeping && curSleep.startTime && clampedEndMs > curSleep.startTime) {
+      overlapStartStr = curSleep.startStr || formatTimeFromDate(new Date(curSleep.startTime));
+      return null;
+    }
+
+    const newLog = {
+      id: logId,
+      startTime: safeStartMs,
+      endTime: clampedEndMs,
+      startStr,
+      endStr,
+      durationMs,
+      durationStr,
+      dateKey,
+      who
+    };
+
+    return {
+      sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
+      lastEvent: buildCareEvent('sleep', '😴 지호 수면 기록', `${startStr} ~ ${endStr} (${durationStr}) · ${role}`, role)
+    };
+  }).then((res) => {
+    if (!res && overlapStartStr !== null) {
+      showToast(`현재 수면 중(${overlapStartStr}~)과 시간이 겹쳐 기록하지 않았어요.`, {
+        type: 'error',
+        durationMs: 5000
+      });
+      return null;
+    }
+    if (res) {
+      showToast(`😴 수면 기록됨 (${startStr} ~ ${endStr} · ${durationStr})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoSleepRangeLog(logId)
+      });
     }
     return res;
   });
@@ -89,7 +348,7 @@ export function toggleSleep() {
 
     return {
       sleepState: { isSleeping: false, startTime: null, startStr: '' },
-      sleepLogs: [newLog, ...(state.sleepLogs || [])].slice(0, MAX_LOGS),
+      sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
       lastEvent: buildCareEvent('sleep', '☀️ 지호 기상', `${timeStr} (${durationStr}) · ${role}`, role)
     };
   }).then((res) => {
@@ -127,6 +386,7 @@ export function openSleepStartEdit() {
   document.getElementById('sleepEditStartInput').value = toTimeInputValue(appState.sleepState.startTime);
   document.getElementById('sleepEditEndGroup').classList.add('hidden');
   document.getElementById('sleepEditModal').classList.remove('hidden');
+  openManagedModal('sleepEditModal');
 }
 
 export function openSleepLogEdit(id) {
@@ -138,11 +398,16 @@ export function openSleepLogEdit(id) {
   document.getElementById('sleepEditEndInput').value = toTimeInputValue(log.endTime);
   document.getElementById('sleepEditEndGroup').classList.remove('hidden');
   document.getElementById('sleepEditModal').classList.remove('hidden');
+  openManagedModal('sleepEditModal');
+}
+
+export function closeSleepEditModalDom() {
+  document.getElementById('sleepEditModal')?.classList.add('hidden');
+  editingSleepLogId = null;
 }
 
 export function closeSleepEditModal() {
-  document.getElementById('sleepEditModal').classList.add('hidden');
-  editingSleepLogId = null;
+  closeManagedModal('sleepEditModal');
 }
 
 export function saveSleepEdit() {
@@ -182,6 +447,7 @@ export function saveSleepEdit() {
   log.endStr = formatTimeFromDate(endD);
   log.durationMs = Math.max(0, log.endTime - log.startTime);
   log.durationStr = formatDuration(log.durationMs);
+  appState.sleepLogs = sortSleepLogsDesc(appState.sleepLogs);
 
   closeSleepEditModal();
   saveState(['sleepLogs']);

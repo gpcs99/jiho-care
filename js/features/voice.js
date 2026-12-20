@@ -1,10 +1,11 @@
 import { appState, getCurrentRole, saveState, weekDates } from '../state.js';
 import { showToast } from '../ui/toast.js';
-import { formatTime24ToKo, parseVoiceTime } from '../utils.js';
+import { buildDateKey, formatTime24ToKo, parseVoiceTime, toTimeInputValue } from '../utils.js';
 import { extractOutingMemo, recordAction, toggleDaycare, toggleOuting } from './daycare.js';
 import { recordBowel, recordTemperature } from './health.js';
 import { recordMealWithNote } from './meal.js';
-import { toggleSleep } from './sleep.js';
+import { endSleepAt, recordSleepRange, startSleepAt, toggleSleep } from './sleep.js';
+import { parseSleepVoiceCommand, resolveGeminiSleepAction } from './sleepVoice.js';
 
 export function normalizeVoiceTime(rawTime) {
   if (typeof rawTime !== 'string') return '';
@@ -56,14 +57,41 @@ export function handleVoiceTranscript(rawText) {
     }
   }
 
-  // 2. 수면 시작/끝
-  if (/수면\s*시작|잠들었|낮잠\s*시작|자러/.test(text)) {
-    if (!appState.sleepState?.isSleeping) toggleSleep();
-    return;
-  }
-  if (/수면\s*끝|일어났|깼어/.test(text)) {
-    if (appState.sleepState?.isSleeping) toggleSleep();
-    return;
+  // 2. 수면 시작/끝/구간 (시각 파싱 포함)
+  const sleepCmd = parseSleepVoiceCommand(text);
+  if (sleepCmd) {
+    if (sleepCmd.kind === 'error') {
+      showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
+      return;
+    }
+    if (sleepCmd.kind === 'start') {
+      if (sleepCmd.hasExplicitTime) {
+        startSleepAt(sleepCmd.startMs, { whoSuffix: '(음성)' });
+      } else if (!appState.sleepState?.isSleeping) {
+        toggleSleep();
+      } else {
+        showToast(`이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`, { type: 'info', durationMs: 3500 });
+      }
+      return;
+    }
+    if (sleepCmd.kind === 'end') {
+      if (sleepCmd.hasExplicitTime) {
+        endSleepAt(sleepCmd.endMs, { whoSuffix: '(음성)' });
+      } else if (appState.sleepState?.isSleeping) {
+        toggleSleep();
+      } else {
+        showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", { type: 'info', durationMs: 4500 });
+      }
+      return;
+    }
+    if (sleepCmd.kind === 'range') {
+      recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix: '(음성)' });
+      return;
+    }
+    if (sleepCmd.kind === 'toggle') {
+      toggleSleep();
+      return;
+    }
   }
 
   // 3. 등원/하원
@@ -194,17 +222,25 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
   const rawMime = audioBlob.type || 'audio/webm';
   const mimeType = rawMime.split(';')[0].trim();
 
+  const nowDate = new Date();
+  const currentLocalDateTime = `${buildDateKey(nowDate)} ${toTimeInputValue(nowDate.getTime())}`;
+
   const systemPrompt = `<role>
 당신은 육아/돌봄 기록 앱(지호케어)의 음성 비서입니다.
 </role>
 
+<context>
+현재 기준 시각: ${currentLocalDateTime}
+</context>
+
 <instructions>
 사용자의 한국어 음성을 듣고, 해당하는 돌봄 기록을 JSON 배열로 추출하세요.
 여러 지시가 섞여 있으면 각각 별도의 객체로 분리하세요.
+상대 시간("30분 전에 잤어")이나 오전/오후 생략("9시에 잤어")은 현재 기준 시각을 바탕으로 24시간 "HH:MM" 형식으로 변환하세요.
 
 지원하는 액션 타입:
 1. 요일 일정 (type: "schedule"): day("월"|"화"|"수"|"목"|"금"|"토"|"일"), extendedCare(boolean), parentVacation(boolean), isHoliday(boolean), parentStay(boolean), note(string)
-2. 수면 (type: "sleep"): action("start"|"end")
+2. 수면 (type: "sleep"): action("start"|"end"|"range"|"toggle"), time(시작 시각 또는 end일 때 기상 시각, "HH:MM" 24시간 형식, 언급 시만), endTime(range일 때 기상 시각, "HH:MM" 24시간 형식)
 3. 등원/하원 (type: "daycare"): action("drop_off"|"pick_up")
 4. 외출 (type: "outing"): action("start"|"end"), memo(외출 장소/목적, 있으면)
 5. 식사/수유/약/간식 (type: "meal"): category("식사"|"우유"|"간식·기타"|"약"|"영양제"), note(내용, 예: "우유 150ml"), time("HH:MM" 24시간 형식, 언급된 경우만)
@@ -214,6 +250,9 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 <examples>
 입력: "우유 150ml 먹고 지금 낮잠 시작했어"
 출력: [{"type":"meal","category":"우유","note":"우유 150ml"},{"type":"sleep","action":"start"}]
+
+입력: "밤 10시에 자서 아침 7시에 일어났어"
+출력: [{"type":"sleep","action":"range","time":"22:00","endTime":"07:00"}]
 
 입력: "수요일은 연장보육이고 물티슈 챙겨야 해"
 출력: [{"type":"schedule","day":"수","extendedCare":true},{"type":"checklist","text":"물티슈 챙기기"}]
@@ -245,10 +284,11 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
             isHoliday: { type: 'BOOLEAN' },
             parentStay: { type: 'BOOLEAN' },
             note: { type: 'STRING' },
-            action: { type: 'STRING', enum: ['start', 'end', 'drop_off', 'pick_up'] },
+            action: { type: 'STRING', enum: ['start', 'end', 'range', 'toggle', 'drop_off', 'pick_up'] },
             memo: { type: 'STRING' },
             category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
             time: { type: 'STRING' },
+            endTime: { type: 'STRING' },
             text: { type: 'STRING' }
           },
           required: ['type']
@@ -299,9 +339,10 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 }
 
 async function applyGeminiActions(actions) {
-  const summaries = [];
-  const txPromises = [];
-  let hasNonTxAction = false;
+  const nowMs = Date.now();
+  const nonTxSummaries = [];
+  const txEntries = [];
+  let feedbackShown = false;
 
   for (const act of actions) {
     if (!act || !act.type) continue;
@@ -316,30 +357,59 @@ async function applyGeminiActions(actions) {
         if (act.parentStay) sched.parentStay = true;
         if (act.note) sched.note = sched.note ? `${sched.note} / ${act.note}` : act.note;
         saveState([`schedules.${targetWeekDay.key}`]);
-        summaries.push(`${act.day}요일 일정`);
-        hasNonTxAction = true;
+        nonTxSummaries.push(`${act.day}요일 일정`);
       }
       continue;
     }
 
     if (act.type === 'sleep') {
-      if (act.action === 'start' && !appState.sleepState?.isSleeping) {
-        txPromises.push(toggleSleep());
-        summaries.push('수면 시작');
-      } else if (act.action === 'end' && appState.sleepState?.isSleeping) {
-        txPromises.push(toggleSleep());
-        summaries.push('수면 끝');
+      const sleepCmd = resolveGeminiSleepAction(act, nowMs);
+      if (!sleepCmd) continue;
+      if (sleepCmd.kind === 'error') {
+        showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
+        feedbackShown = true;
+        continue;
+      }
+      if (sleepCmd.kind === 'start') {
+        if (sleepCmd.hasExplicitTime) {
+          txEntries.push({
+            promise: startSleepAt(sleepCmd.startMs, { whoSuffix: '(AI음성)' }),
+            label: appState.sleepState?.isSleeping ? '수면 시작 시간 수정' : '수면 시작'
+          });
+        } else if (!appState.sleepState?.isSleeping) {
+          txEntries.push({ promise: toggleSleep(), label: '수면 시작' });
+        } else {
+          showToast(`이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`, { type: 'info', durationMs: 3500 });
+          feedbackShown = true;
+        }
+      } else if (sleepCmd.kind === 'end') {
+        if (sleepCmd.hasExplicitTime) {
+          txEntries.push({
+            promise: endSleepAt(sleepCmd.endMs, { whoSuffix: '(AI음성)' }),
+            label: '수면 끝'
+          });
+        } else if (appState.sleepState?.isSleeping) {
+          txEntries.push({ promise: toggleSleep(), label: '수면 끝' });
+        } else {
+          showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", { type: 'info', durationMs: 4500 });
+          feedbackShown = true;
+        }
+      } else if (sleepCmd.kind === 'range') {
+        txEntries.push({
+          promise: recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix: '(AI음성)' }),
+          label: '수면 구간 기록'
+        });
+      } else if (sleepCmd.kind === 'toggle') {
+        txEntries.push({ promise: toggleSleep(), label: appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작' });
       }
       continue;
     }
 
     if (act.type === 'daycare') {
       if (act.action === 'drop_off' && !appState.isAtDaycare) {
-        txPromises.push(toggleDaycare());
-        summaries.push('등원');
+        txEntries.push({ promise: toggleDaycare(), label: '등원' });
       } else if (act.action === 'pick_up' && appState.isAtDaycare) {
-        txPromises.push(toggleDaycare());
-        summaries.push('하원');
+        txEntries.push({ promise: toggleDaycare(), label: '하원' });
       }
       continue;
     }
@@ -347,17 +417,18 @@ async function applyGeminiActions(actions) {
     if (act.type === 'outing') {
       if (act.action === 'end') {
         if (appState.isOuting) {
-          txPromises.push(toggleOuting());
-          summaries.push('외출 복귀');
+          txEntries.push({ promise: toggleOuting(), label: '외출 복귀' });
         }
       } else if (act.action === 'start') {
         const memo = act.memo || '';
         if (!appState.isOuting) {
-          txPromises.push(toggleOuting(memo));
+          txEntries.push({ promise: toggleOuting(memo), label: '외출' });
         } else if (memo) {
-          txPromises.push(recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo }));
+          txEntries.push({
+            promise: recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo }),
+            label: '외출'
+          });
         }
-        summaries.push('외출');
       }
       continue;
     }
@@ -372,8 +443,10 @@ async function applyGeminiActions(actions) {
       };
       const category = iconMap[act.category] ? act.category : '식사';
       const normalizedTime = normalizeVoiceTime(act.time);
-      txPromises.push(recordMealWithNote(category, iconMap[category], act.note || category, normalizedTime));
-      summaries.push(`${category}(${act.note || '기록'})`);
+      txEntries.push({
+        promise: recordMealWithNote(category, iconMap[category], act.note || category, normalizedTime),
+        label: `${category}(${act.note || '기록'})`
+      });
       continue;
     }
 
@@ -386,18 +459,19 @@ async function applyGeminiActions(actions) {
         author: `${getCurrentRole()}(AI음성)`
       });
       saveState(['checklist']);
-      summaries.push(`체크리스트: ${act.text}`);
-      hasNonTxAction = true;
+      nonTxSummaries.push(`체크리스트: ${act.text}`);
     }
   }
 
-  if (summaries.length > 0) {
-    const results = txPromises.length > 0 ? await Promise.all(txPromises) : [];
-    const anyCommitted = hasNonTxAction || results.some(Boolean);
-    if (anyCommitted) {
-      showToast(`AI 음성 기록 완료: ${summaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
-    }
-  } else {
+  const results = txEntries.length > 0 ? await Promise.all(txEntries.map(e => e.promise)) : [];
+  const committedSummaries = [...nonTxSummaries];
+  results.forEach((res, idx) => {
+    if (res) committedSummaries.push(txEntries[idx].label);
+  });
+
+  if (committedSummaries.length > 0) {
+    showToast(`AI 음성 기록 완료: ${committedSummaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
+  } else if (!feedbackShown && nonTxSummaries.length === 0 && txEntries.length === 0) {
     showToast('음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.', { type: 'info', durationMs: 4500 });
   }
 }

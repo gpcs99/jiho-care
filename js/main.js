@@ -1,6 +1,7 @@
 import {
   addChecklistItem,
   closeChecklistEditModal,
+  closeChecklistEditModalDom,
   deleteCheck,
   openChecklistEditModal,
   resetRecurringChecklistIfNeeded,
@@ -10,15 +11,21 @@ import {
   toggleChecklistRepeatDay
 } from './features/checklist.js';
 import {
+  closeHealthEditModal,
+  closeHealthEditModalDom,
+  deleteEditingHealthLog,
   deleteHealthLog,
+  openHealthEditModal,
   recordBowel,
   recordCondition,
   recordFeverMed,
-  recordTemperature
+  recordTemperature,
+  saveHealthEdit
 } from './features/health.js';
 import {
   clearLogs,
   closeActionLogEditModal,
+  closeActionLogEditModalDom,
   deleteActionLog,
   deleteEditingActionLog,
   openActionLogEditModal,
@@ -29,6 +36,7 @@ import {
 } from './features/daycare.js';
 import {
   closeMealEditModal,
+  closeMealEditModalDom,
   deleteMealLog,
   openMealEditModal,
   recordMeal,
@@ -38,8 +46,11 @@ import {
   changeCalendarMonth,
   clearCalendarSelection,
   closeCalendarModal,
+  closeCalendarModalDom,
   closeDayLogAddModal,
+  closeDayLogAddModalDom,
   closeModal,
+  closeModalDom,
   navigateEditDay,
   openBatchEditModal,
   openCalendarModal,
@@ -55,6 +66,7 @@ import {
 } from './features/schedule.js';
 import {
   closeSleepEditModal,
+  closeSleepEditModalDom,
   deleteSleepLog,
   openSleepLogEdit,
   openSleepStartEdit,
@@ -64,6 +76,7 @@ import {
 import { configureGeminiKey, startVoiceInput } from './features/voice.js';
 import { appState, getCurrentRole, initSync, isWeekend, refreshDateContext, setRole, todayStr } from './state.js';
 import { jumpToSection, setSectionOpen, syncNavActiveStates, toggleSection } from './ui/accordion.js';
+import { closeTopModal, getTopModalId, registerModal } from './ui/modalManager.js';
 import { mountModals } from './ui/modals.js';
 import {
   renderAll,
@@ -76,8 +89,16 @@ import {
 } from './ui/render.js';
 import { formatDuration } from './utils.js';
 
-// 1. 모달 마크업 마운트
+// 1. 모달 마크업 마운트 및 공통 모달 스택 매니저 등록 (총 8종)
 mountModals();
+registerModal('calendarModal', closeCalendarModalDom);
+registerModal('editModal', closeModalDom);
+registerModal('mealEditModal', closeMealEditModalDom);
+registerModal('sleepEditModal', closeSleepEditModalDom);
+registerModal('checklistEditModal', closeChecklistEditModalDom);
+registerModal('actionLogEditModal', closeActionLogEditModalDom);
+registerModal('dayLogAddModal', closeDayLogAddModalDom);
+registerModal('healthEditModal', closeHealthEditModalDom);
 
 // 2. 상단 날짜 및 주말 라벨 초기화 / 자정 롤오버 동기화
 function syncDateHeaderUI() {
@@ -155,6 +176,10 @@ Object.assign(window, {
   recordFeverMed,
   recordBowel,
   recordCondition,
+  openHealthEditModal,
+  closeHealthEditModal,
+  saveHealthEdit,
+  deleteEditingHealthLog,
   deleteHealthLog,
   startVoiceInput,
   configureGeminiKey,
@@ -204,32 +229,25 @@ setInterval(() => {
   }
 }, 30000);
 
-// 7. 월간 달력 & 일정 수정 모달 키보드(ESC/ENTER) 및 스와이프 조작
+// 7. 공통 모달 키보드(ESC/ENTER) 및 스와이프 조작
 document.addEventListener('keydown', (e) => {
-  const editModal = document.getElementById('editModal');
-  const calendarModal = document.getElementById('calendarModal');
-  const dayLogAddModal = document.getElementById('dayLogAddModal');
+  const topModalId = getTopModalId();
+  if (!topModalId) return;
 
-  const isEditOpen = editModal && !editModal.classList.contains('hidden');
-  const isCalOpen = calendarModal && !calendarModal.classList.contains('hidden');
-  const isDayLogAddOpen = dayLogAddModal && !dayLogAddModal.classList.contains('hidden');
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeTopModal();
+    return;
+  }
 
-  if (isEditOpen && !isDayLogAddOpen) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeModal();
-      return;
-    }
-    if (e.key === 'Enter' && e.target?.tagName !== 'BUTTON' && e.target?.tagName !== 'TEXTAREA') {
-      e.preventDefault();
-      saveDaySchedule();
-      return;
-    }
-  } else if (isCalOpen && !isEditOpen) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeCalendarModal();
-    }
+  if (
+    topModalId === 'editModal' &&
+    e.key === 'Enter' &&
+    e.target?.tagName !== 'BUTTON' &&
+    e.target?.tagName !== 'TEXTAREA'
+  ) {
+    e.preventDefault();
+    saveDaySchedule();
   }
 });
 

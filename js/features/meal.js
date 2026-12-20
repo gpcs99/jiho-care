@@ -1,5 +1,6 @@
 import { MAX_LOGS } from '../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { showToast } from '../ui/toast.js';
 import { formatTime24ToKo, getTimeStr, getTodayKey, parseKoTimeTo24 } from '../utils.js';
 
@@ -108,11 +109,16 @@ export function openMealEditModal(id) {
   document.getElementById('mealEditTime').value = parseKoTimeTo24(log.timeStr);
   document.getElementById('mealEditNote').value = log.note || '';
   document.getElementById('mealEditModal').classList.remove('hidden');
+  openManagedModal('mealEditModal');
+}
+
+export function closeMealEditModalDom() {
+  editingMealId = null;
+  document.getElementById('mealEditModal')?.classList.add('hidden');
 }
 
 export function closeMealEditModal() {
-  editingMealId = null;
-  document.getElementById('mealEditModal').classList.add('hidden');
+  closeManagedModal('mealEditModal');
 }
 
 export function saveMealEdit() {

@@ -1,5 +1,6 @@
 import { MAX_LOGS, ROLES } from '../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { showToast } from '../ui/toast.js';
 import { formatTime24ToKo, getTodayKey, getTimeStr, parseKoTimeTo24 } from '../utils.js';
 
@@ -221,11 +222,16 @@ export function openActionLogEditModal(id) {
   const baseWho = (log.who || role).replace(/\(음성\)/g, '');
   whoSel.value = ROLES.includes(baseWho) ? baseWho : role;
   document.getElementById('actionLogEditModal').classList.remove('hidden');
+  openManagedModal('actionLogEditModal');
+}
+
+export function closeActionLogEditModalDom() {
+  editingActionLogId = null;
+  document.getElementById('actionLogEditModal')?.classList.add('hidden');
 }
 
 export function closeActionLogEditModal() {
-  editingActionLogId = null;
-  document.getElementById('actionLogEditModal').classList.add('hidden');
+  closeManagedModal('actionLogEditModal');
 }
 
 export function saveActionLogEdit(e) {

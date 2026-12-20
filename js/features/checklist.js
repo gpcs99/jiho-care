@@ -1,4 +1,5 @@
 import { appState, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
+import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { buildDateKey } from '../utils.js';
 
 let editingChecklistId = null;
@@ -136,15 +137,20 @@ export function openChecklistEditModal(id) {
   syncRepeatUI(true);
 
   document.getElementById('checklistEditModal').classList.remove('hidden');
+  openManagedModal('checklistEditModal');
   setTimeout(() => {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }, 50);
 }
 
-export function closeChecklistEditModal() {
+export function closeChecklistEditModalDom() {
   editingChecklistId = null;
-  document.getElementById('checklistEditModal').classList.add('hidden');
+  document.getElementById('checklistEditModal')?.classList.add('hidden');
+}
+
+export function closeChecklistEditModal() {
+  closeManagedModal('checklistEditModal');
 }
 
 export function saveChecklistEdit(e) {

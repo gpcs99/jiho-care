@@ -8,13 +8,14 @@
 ## 2. 효율적 파일 탐색 원칙
 - 수정 요청을 받으면 `index.html` 전체나 모든 JS 파일을 읽지 말고, `GUIDE.md`와 `docs/features.md`를 참고해 **해당 기능 모듈 파일만** 부분 조회하여 수정한다:
   - 등·하원 / 외출 / 알림 로그 → `js/features/daycare.js`
-  - 수면 트래커 → `js/features/sleep.js`
+  - 수면 트래커 / 수면 음성 파서 → `js/features/sleep.js`, `js/features/sleepVoice.js`
+  - 건강·체온·해열제·배변·컨디션 / 순수 헬퍼 → `js/features/health.js`, `js/features/healthHelpers.js`
   - 식사·우유·간식·약·영양제 → `js/features/meal.js`
   - 공지 & 준비물 체크리스트 → `js/features/checklist.js`
   - 주간 보드 / 월간 달력 / 날짜별 기록 추가 → `js/features/schedule.js`
   - 음성 입력 / 자동 분류 → `js/features/voice.js`
   - 화면 렌더링 → `js/ui/render.js`
-  - 모달 HTML → `js/ui/modals.js`
+  - 모달 HTML / 스택·히스토리 매니저 → `js/ui/modals.js`, `js/ui/modalManager.js`
   - 상태 / Firebase 동기화 → `js/state.js`
   - 안드로이드 5x4 초대형 위젯 & 투명 빠른 선택 팝업 3종 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetUiStateMapper.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`, `data/FeverMedCalculator.kt`, `data/PendingWriteQueue.kt`, `data/NetworkUtils.kt`, `sync/PendingWriteFlusher.kt`, `sync/PendingWriteSyncWorker.kt`
   - 안드로이드 앱 내 자동 업데이트 / CI → `android/app/src/main/java/com/jihocare/app/updater/`, `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml`
@@ -30,6 +31,7 @@
 - **위젯 오늘 요약 포맷:** 위젯(`tvTodaySummary`)과 상시 알림 요약 문자열은 `CareSummaryCalculator.formatTodaySummaryLine()`을 통해 `🍚 밥 · 🍼 우유 · 🍪 간식 · 💤 수면시간 · 💩 대변(묽은변 포함 시 "(묽은)" 표시)` 순서를 유지하고, 당일 컨디션 기록이 있을 때만 뒤에 ` · ${icon} ${tag}`(`"컨디션 좋음"`은 `"좋음"` 축약)을 이어 붙인다.
 
 ## 4. 변경 후 검증
+- 순수 로직(`sleepVoice`, `healthHelpers`) 수정 시 `node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs` 단위 테스트 통과를 확인한다.
 - JS 모듈을 추가하거나 수정한 뒤에는 로컬 정적 서버(예: `python -m http.server`)로 열어 브라우저 콘솔 에러(404, SyntaxError, 미등록 `window` 핸들러)가 없는지 확인한다.
 - 안드로이드 코드/레이아웃 수정 시 XML 문법 검증 및 `android/app/src/test/` 단위 테스트(GitHub Actions `gradle testDebugUnitTest assembleRelease`) 통과를 확인한다.
 - 스키마나 기능 매핑이 변경되면 `docs/schema.md`, `docs/features.md`, `GUIDE.md`를 함께 업데이트한다.

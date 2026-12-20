@@ -1,5 +1,6 @@
 import { DAY_NAMES, MAX_LOGS } from '../config.js';
 import { appState, createEmptySchedule, getCurrentRole, now, runBoardTransaction, saveState } from '../state.js';
+import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import {
   escapeHtml,
   formatDuration,
@@ -75,14 +76,14 @@ export function renderModalDayLogs(key) {
     }
     const isFever = l.type === 'temp' && Number(l.tempC) >= 38.0;
     const rowCls = isFever
-      ? 'bg-rose-50 text-rose-800 border border-rose-200'
-      : 'bg-pink-50/70 text-rose-900';
+      ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200'
+      : 'bg-pink-50/70 hover:bg-pink-100 text-rose-900';
     items.push(`
-      <div class="w-full ${rowCls} px-2.5 py-2 rounded-lg flex justify-between items-center gap-2">
+      <div role="button" tabindex="0" onclick="openHealthEditModal(${l.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHealthEditModal(${l.id});}" class="w-full ${rowCls} cursor-pointer px-2.5 py-2 rounded-lg flex justify-between items-center gap-2 transition">
         <span class="font-bold truncate">${escapeHtml(summaryText)}</span>
         <div class="flex items-center gap-1.5 shrink-0">
-          <span class="text-rose-500">${escapeHtml(l.who || '')} · ${escapeHtml(l.timeStr || '')}</span>
-          <button type="button" onclick="deleteHealthLog(${l.id})" class="text-rose-300 hover:text-rose-600 px-1 text-sm font-bold" title="삭제">&times;</button>
+          <span class="text-rose-500">${escapeHtml(l.who || '')} · ${escapeHtml(l.timeStr || '')} ✏️</span>
+          <button type="button" onclick="event.stopPropagation(); deleteHealthLog(${l.id})" class="text-rose-300 hover:text-rose-600 px-1 text-sm font-bold" title="삭제">&times;</button>
         </div>
       </div>
     `);
@@ -118,6 +119,7 @@ export function openEditModal(key, title) {
   renderModalDayLogs(key);
   toggleHolidayMode(!!data.isHoliday);
   document.getElementById('editModal').classList.remove('hidden');
+  openManagedModal('editModal');
 }
 
 export function navigateEditDay(offset) {
@@ -149,10 +151,17 @@ export function openBatchEditModal() {
   document.getElementById('modalNote').value = '';
   toggleHolidayMode(false);
   document.getElementById('editModal').classList.remove('hidden');
+  openManagedModal('editModal');
+}
+
+export function closeModalDom() {
+  document.getElementById('editModal')?.classList.add('hidden');
+  isBatchEditMode = false;
+  editingDayKey = null;
 }
 
 export function closeModal() {
-  document.getElementById('editModal').classList.add('hidden');
+  closeManagedModal('editModal');
 }
 
 export function toggleHolidayMode(isHoliday) {
@@ -212,10 +221,15 @@ export function openDayLogAddModal() {
   document.getElementById('dayLogAddActionMemo').value = '';
   toggleDayLogAddFields();
   document.getElementById('dayLogAddModal').classList.remove('hidden');
+  openManagedModal('dayLogAddModal');
+}
+
+export function closeDayLogAddModalDom() {
+  document.getElementById('dayLogAddModal')?.classList.add('hidden');
 }
 
 export function closeDayLogAddModal() {
-  document.getElementById('dayLogAddModal').classList.add('hidden');
+  closeManagedModal('dayLogAddModal');
 }
 
 export function toggleDayLogAddFields() {
@@ -424,13 +438,18 @@ export function openCalendarModal() {
   updateCalendarMultiSelectUI();
   renderCalendar();
   document.getElementById('calendarModal').classList.remove('hidden');
+  openManagedModal('calendarModal');
 }
 
-export function closeCalendarModal() {
+export function closeCalendarModalDom() {
   calendarMultiSelect = false;
   selectedCalendarKeys.clear();
   updateCalendarMultiSelectUI();
-  document.getElementById('calendarModal').classList.add('hidden');
+  document.getElementById('calendarModal')?.classList.add('hidden');
+}
+
+export function closeCalendarModal() {
+  closeManagedModal('calendarModal');
 }
 
 export function changeCalendarMonth(delta) {

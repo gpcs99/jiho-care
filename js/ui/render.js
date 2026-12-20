@@ -493,7 +493,7 @@ export function renderHealthSection(nowMs = Date.now()) {
     }
 
     return `
-      <li class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg gap-2">
+      <li onclick="openHealthEditModal(${log.id})" class="flex items-center justify-between bg-slate-50 hover:bg-slate-100 cursor-pointer px-3 py-2 rounded-lg gap-2 transition">
         <div class="flex items-center gap-1.5 flex-wrap min-w-0">
           <span class="font-bold text-slate-800">${escapeHtml(icon)} ${escapeHtml(label)}</span>
           ${extraBadge}
@@ -501,7 +501,7 @@ export function renderHealthSection(nowMs = Date.now()) {
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <span class="text-xs text-slate-500">${escapeHtml(log.who || '')} · ${isPast && log.dateKey ? `${escapeHtml(formatShortDate(log.dateKey))} ` : ''}${escapeHtml(log.timeStr || '')}</span>
-          <button type="button" onclick="deleteHealthLog(${log.id})" class="text-slate-300 hover:text-rose-500 px-1 text-base font-bold" title="삭제">&times;</button>
+          <button type="button" onclick="event.stopPropagation(); deleteHealthLog(${log.id})" class="text-slate-300 hover:text-rose-500 px-1 text-base font-bold" title="삭제">&times;</button>
         </div>
       </li>
     `;

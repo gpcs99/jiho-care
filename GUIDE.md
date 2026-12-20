@@ -8,6 +8,10 @@
   python -m http.server 8080
   ```
   브라우저에서 `http://localhost:8080` 접속
+- **순수 로직 단위 테스트 (Node.js 내장 `node:test`, 현재 15건):**
+  ```powershell
+  node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs
+  ```
 
 ## 2. 디렉토리 구조
 
@@ -30,15 +34,20 @@ jiho-care/
 │   ├── main.js                # 진입점, window 전역 핸들러 바인딩, 타이머
 │   ├── ui/
 │   │   ├── accordion.js       # 섹션 접기/펼치기, 상단 빠른 이동
-│   │   ├── modals.js          # 7개 모달 마크업 렌더링
-│   │   └── render.js          # 화면 전체 및 수면/식사 섹션 렌더링
+│   │   ├── modalManager.js    # 공통 모달 스택, 바깥 클릭(드래그/스와이프 방어), history/popstate 동기화
+│   │   ├── modals.js          # 8개 모달(healthEditModal 포함) 마크업 렌더링
+│   │   └── render.js          # 화면 전체 및 수면/식사/건강 섹션 렌더링
 │   └── features/
 │       ├── daycare.js         # 등·하원, 외출, 알림 로그 수정/삭제
-│       ├── sleep.js           # 수면 시간 트래커 및 수정/삭제
+│       ├── health.js          # 체온·해열제·배변·컨디션 기록/수정/삭제 모달
+│       ├── healthHelpers.js   # 건강 기록 순수 시간/정렬/검증 헬퍼
+│       ├── sleep.js           # 수면 시간 트래커 및 시각 지정/수정/삭제
+│       ├── sleepVoice.js      # 순수 수면 음성 파서 및 시각 추론(로컬/Gemini 공용)
 │       ├── meal.js            # 식사·우유·간식·약·영양제 기록 및 수정/삭제
 │       ├── checklist.js       # 공지 & 준비물 체크리스트
 │       ├── schedule.js        # 주간 보드, 월간 달력, 날짜별 돌봄 기록 추가
 │       └── voice.js           # 음성 입력 (Gemini Flash AI 분석 + Web Speech 폴백)
+├── tests/                     # Node.js 내장 node:test 순수 로직 단위 테스트 (APK 번들 제외)
 ├── index.html                 # 메인 레이아웃 및 앱 진입점
 ├── firebase-messaging-sw.js   # 백그라운드 푸시 알림 서비스 워커
 └── _redirects                 # Netlify SPA 라우팅 (`/* /index.html 200`)
