@@ -133,6 +133,7 @@ export function startSleepAt(startMs, options = {}) {
     };
   }).then((res) => {
     if (!res) return res;
+    if (options.silentToast) return res;
     if (startedFresh) {
       showToast(`🌙 수면 시작 기록됨 (${startStr})`, {
         type: 'success',
@@ -218,7 +219,7 @@ export function endSleepAt(endMs, options = {}) {
       });
       return null;
     }
-    if (res && createdLog) {
+    if (res && createdLog && !options.silentToast) {
       showToast(`☀️ 기상 기록됨 (${endStr} · ${createdLog.durationStr})`, {
         type: 'success',
         actionLabel: '되돌리기',
@@ -299,7 +300,7 @@ export function recordSleepRange(startMs, endMs, options = {}) {
       });
       return null;
     }
-    if (res) {
+    if (res && !options.silentToast) {
       showToast(`😴 수면 기록됨 (${startStr} ~ ${endStr} · ${durationStr})`, {
         type: 'success',
         actionLabel: '되돌리기',
@@ -310,7 +311,8 @@ export function recordSleepRange(startMs, endMs, options = {}) {
   });
 }
 
-export function toggleSleep() {
+export function toggleSleep(options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
   const nowMs = nextSleepTs();
   const timeStr = getTimeStr();
   const dateKey = getTodayKey();
@@ -353,6 +355,7 @@ export function toggleSleep() {
     };
   }).then((res) => {
     if (!res) return res;
+    if (opts.silentToast) return res;
     if (res.sleepState?.isSleeping) {
       const targetStartTime = res.sleepState.startTime;
       showToast(`🌙 수면 시작 기록됨 (${res.sleepState.startStr || timeStr})`, {

@@ -35,39 +35,6 @@ export function formatTime24ToKo(h24, m) {
   return `${ampm} ${h12}:${String(m).padStart(2, '0')}`;
 }
 
-export function parseVoiceTime(text) {
-  const match = text.match(/(?:(오전|오후|어후|아침|새벽|낮|점심|저녁|밤)\s*)?(\d{1,2})\s*시(?:\s*(반|\d{1,2}\s*분))?/);
-  if (!match) return null;
-
-  const period = match[1] || '';
-  const hour = parseInt(match[2], 10);
-  if (isNaN(hour) || hour < 0 || hour > 23) return null;
-
-  let minute = 0;
-  if (match[3]) {
-    minute = match[3] === '반' ? 30 : parseInt(match[3], 10);
-    if (isNaN(minute) || minute < 0 || minute > 59) minute = 0;
-  }
-
-  if (hour >= 13) {
-    return formatTime24ToKo(hour, minute);
-  }
-
-  const isPmPeriod = /^(오후|어후|낮|점심|저녁|밤)$/.test(period);
-  const isAmPeriod = /^(오전|아침|새벽)$/.test(period);
-  let ampm;
-  if (isPmPeriod) {
-    ampm = (period === '밤' && hour === 12) ? '오전' : '오후';
-  } else if (isAmPeriod) {
-    ampm = '오전';
-  } else {
-    ampm = (hour === 12 || (hour >= 1 && hour <= 5)) ? '오후' : '오전';
-  }
-
-  const h12 = hour % 12 || 12;
-  return `${ampm} ${h12}:${String(minute).padStart(2, '0')}`;
-}
-
 export function parseKoTimeTo24(timeStr) {
   if (!timeStr) return '';
   const m = timeStr.match(/(오전|오후)\s*(\d{1,2}):(\d{2})/);
@@ -76,6 +43,53 @@ export function parseKoTimeTo24(timeStr) {
   if (m[1] === '오후' && h < 12) h += 12;
   if (m[1] === '오전' && h === 12) h = 0;
   return `${String(h).padStart(2, '0')}:${m[3]}`;
+}
+
+export function parseTimeToMinutes(timeStr) {
+  const t24 = parseKoTimeTo24(timeStr || '');
+  if (t24) {
+    const [hh, mm] = t24.split(':').map(Number);
+    return hh * 60 + mm;
+  }
+  const raw = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (raw) {
+    const hh = Number(raw[1]);
+    const mm = Number(raw[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return hh * 60 + mm;
+    }
+  }
+  return -1;
+}
+
+export function compareDateTimeLogsDesc(a, b, timeField = 'timeStr') {
+  const dateA = String(a?.dateKey || '');
+  const dateB = String(b?.dateKey || '');
+  if (dateA !== dateB) {
+    return dateB.localeCompare(dateA);
+  }
+
+  const minA = parseTimeToMinutes(a?.[timeField]);
+  const minB = parseTimeToMinutes(b?.[timeField]);
+  if (minA !== minB) {
+    return minB - minA;
+  }
+
+  return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+}
+
+export function formatDateTimeLabel(dateKey, timeStr, todayKey = getTodayKey()) {
+  const safeTime = String(timeStr || '').trim();
+  if (
+    typeof dateKey === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(dateKey) &&
+    dateKey !== todayKey
+  ) {
+    const [, m, d] = dateKey.split('-');
+    const shortDate = `${Number(m)}/${Number(d)}`;
+    return safeTime ? `${shortDate} ${safeTime}` : shortDate;
+  }
+  return safeTime;
 }
 
 export function toTimeInputValue(ms) {

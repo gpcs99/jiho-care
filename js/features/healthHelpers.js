@@ -1,4 +1,4 @@
-import { parseKoTimeTo24 } from '../utils.js';
+import { parseTimeToMinutes } from '../utils.js';
 
 export const FEVER_MED_GROUPS = {
   acetaminophen: {
@@ -66,19 +66,8 @@ export function buildTimeMsForDateKey(dateKey, hh, mm, fallbackMs = Date.now()) 
 }
 
 function getComparableMinutes(log) {
-  const t24 = parseKoTimeTo24(log?.timeStr || '');
-  if (t24) {
-    const [hh, mm] = t24.split(':').map(Number);
-    return hh * 60 + mm;
-  }
-  const raw = String(log?.timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (raw) {
-    const hh = Number(raw[1]);
-    const mm = Number(raw[2]);
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return hh * 60 + mm;
-    }
-  }
+  const fromStr = parseTimeToMinutes(log?.timeStr);
+  if (fromStr >= 0) return fromStr;
   const ms = Number(log?.timeMs);
   if (Number.isFinite(ms) && ms > 0) {
     const d = new Date(ms);

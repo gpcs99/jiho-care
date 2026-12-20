@@ -8,9 +8,9 @@
   python -m http.server 8080
   ```
   브라우저에서 `http://localhost:8080` 접속
-- **순수 로직 단위 테스트 (Node.js 내장 `node:test`, 현재 15건):**
+- **순수 로직 단위 테스트 (Node.js 내장 `node:test`, 현재 30건):**
   ```powershell
-  node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs
+  node --test tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs
   ```
 
 ## 2. 디렉토리 구조
@@ -38,15 +38,18 @@ jiho-care/
 │   │   ├── modals.js          # 8개 모달(healthEditModal 포함) 마크업 렌더링
 │   │   └── render.js          # 화면 전체 및 수면/식사/건강 섹션 렌더링
 │   └── features/
-│       ├── daycare.js         # 등·하원, 외출, 알림 로그 수정/삭제
+│       ├── daycare.js         # 등·하원, 외출, 시각 지정 기록, 알림 로그 수정/삭제
+│       ├── daycareHelpers.js  # 알림 로그 순수 정렬/상태 계산/외출 메모 시각 제거/중복 검사 헬퍼
 │       ├── health.js          # 체온·해열제·배변·컨디션 기록/수정/삭제 모달
 │       ├── healthHelpers.js   # 건강 기록 순수 시간/정렬/검증 헬퍼
 │       ├── sleep.js           # 수면 시간 트래커 및 시각 지정/수정/삭제
-│       ├── sleepVoice.js      # 순수 수면 음성 파서 및 시각 추론(로컬/Gemini 공용)
-│       ├── meal.js            # 식사·우유·간식·약·영양제 기록 및 수정/삭제
+│       ├── sleepVoice.js      # 순수 수면 음성 파서 및 구간·시각 추론(로컬/Gemini 공용)
+│       ├── meal.js            # 식사·우유·간식·약·영양제 기록·시간순 정렬 및 수정/삭제
 │       ├── checklist.js       # 공지 & 준비물 체크리스트
 │       ├── schedule.js        # 주간 보드, 월간 달력, 날짜별 돌봄 기록 추가
-│       └── voice.js           # 음성 입력 (Gemini Flash AI 분석 + Web Speech 폴백)
+│       ├── voiceTime.js       # 공용 한국어 음성 시각 파서(현재 시각 기준 과거 추론, 8h/16h 분리)
+│       ├── voiceIntent.js     # Web Speech 의도·해열제 계열·건강·식사 순수 라우터
+│       └── voice.js           # 음성 입력 (Gemini Flash AI 순차 분석 + Web Speech 폴백)
 ├── tests/                     # Node.js 내장 node:test 순수 로직 단위 테스트 (APK 번들 제외)
 ├── index.html                 # 메인 레이아웃 및 앱 진입점
 ├── firebase-messaging-sw.js   # 백그라운드 푸시 알림 서비스 워커
@@ -58,9 +61,10 @@ jiho-care/
 - **기능별 수정 위치 / 음성·시간 규칙 확인:** [docs/features.md](docs/features.md)
 - **AI 협업 규칙:** [.agent/rules/jiho-care.md](.agent/rules/jiho-care.md)
 
-## 4. AI 음성 입력 설정 (Gemini API)
-- 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`)에 저장해 사용할 수 있습니다.
-- 키가 등록되면 최대 60초 녹음 후 `gemini-2.5-flash-lite` 모델(미지원·404 시 `gemini-2.5-flash` 자동 폴백)로 복합 지시를 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
+## 4. 음성 입력 및 AI 분석 설정 (Gemini API)
+- **전 영역 한국어 시각 파싱:** 수면·건강(체온·해열제·배변·컨디션)·식사·등하원·외출 모두 `"7시에 대변 봤어"`, `"30분 전에 기침했어"`, `"어제 밤 10시에 대변 봤어"`처럼 현재 시각 기준 과거 최근접 시각으로 자동 기록·시간순 정렬됩니다. (전날 자동 추론 한도: 수면 16시간 / 일반 기록 8시간, 미래 시각 오기록 차단)
+- **해열제 계열 자동 분기:** `"6시에 타이레놀 5미리 먹었어"`, `"맥시부펜 4.5cc 먹였어"`처럼 계열이 명확한 해열제는 용량(`ml`)과 함께 `healthLogs`(`fever_med`)에 기록되어 교차복용 타이머에 즉시 연동되며, 계열이 불명확한 일반 약/감기약은 `mealLogs`(`약`)로 안전하게 기록됩니다.
+- **Gemini AI 음성 분석:** 음성 메모 카드의 **`⚙️ AI 설정`** 버튼으로 Google AI Studio Gemini API 키를 브라우저(`localStorage`의 `jiho_gemini_api_key`)에 저장해 사용할 수 있습니다. 키가 등록되면 최대 60초 녹음 후 `gemini-2.5-flash-lite` 모델(미지원·404 시 `gemini-2.5-flash` 자동 폴백)로 복합 지시(`schedule`/`sleep`/`daycare`/`outing`/`meal`/`health`/`checklist`)를 순차 트랜잭션으로 분석·반영하며, 키가 없거나 오류/한도 초과 시 기존 브라우저 `SpeechRecognition`으로 자동 전환됩니다.
 
 ## 5. 안드로이드 동반 앱 (`android/`)
 - **주요 기능:**

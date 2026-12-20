@@ -2,7 +2,24 @@ import { MAX_LOGS, ROLES } from '../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../state.js';
 import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { showToast } from '../ui/toast.js';
-import { formatTime24ToKo, getTodayKey, getTimeStr, parseKoTimeTo24 } from '../utils.js';
+import {
+  buildDateKey,
+  formatDateTimeLabel,
+  formatTime24ToKo,
+  formatTimeFromDate,
+  getTodayKey,
+  getTimeStr,
+  parseKoTimeTo24
+} from '../utils.js';
+import {
+  computeStatusFromLogs,
+  extractOutingMemo,
+  findPriorOutingMemoForDate,
+  hasDuplicateActionLog,
+  sortActionLogsDesc
+} from './daycareHelpers.js';
+
+export { computeStatusFromLogs, extractOutingMemo, sortActionLogsDesc };
 
 let editingActionLogId = null;
 let lastActionId = 0;
@@ -14,40 +31,9 @@ function nextActionId() {
   return lastActionId;
 }
 
-export function computeStatusFromLogs(logs) {
-  const todayKey = getTodayKey();
-  const todayLogs = (logs || []).filter(l => l.dateKey === todayKey);
-
-  if (todayLogs.length === 0) {
-    return {
-      currentStatus: '아직 오늘 기록이 없어요',
-      currentStatusSub: '아래 버튼을 누르면 가족 모두에게 바로 표시됩니다.',
-      isAtDaycare: false,
-      isOuting: false,
-      outingMemo: ''
-    };
-  }
-
-  const latest = todayLogs[0];
-  const latestDaycare = todayLogs.find(l => /등원|하원/.test(l.text || ''));
-  const isAtDaycare = latestDaycare ? /등원/.test(latestDaycare.text) : false;
-
-  const latestOuting = todayLogs.find(l => /외출|집 도착/.test(l.text || ''));
-  let isOuting = false;
-  let outingMemo = '';
-  if (latestOuting && /외출 중/.test(latestOuting.text)) {
-    isOuting = true;
-    const m = latestOuting.text.match(/\(([^)]+)\)/);
-    outingMemo = m ? m[1] : '';
-  }
-
-  return {
-    currentStatus: latest.text,
-    currentStatusSub: `${latest.time} · ${latest.who}님이 확인함`,
-    isAtDaycare,
-    isOuting,
-    outingMemo
-  };
+function resolveEntryDate(customTimeMs) {
+  const ts = Number(customTimeMs);
+  return Number.isFinite(ts) && ts > 0 ? new Date(ts) : new Date();
 }
 
 export function recalcStatusFromLogs() {
@@ -72,59 +58,94 @@ export function undoActionRecord(entryId) {
 }
 
 export function recordAction(label, icon, overrides = {}) {
-  const time = getTimeStr();
+  const hasExplicitTime = Number.isFinite(Number(overrides.timeMs)) && Number(overrides.timeMs) > 0;
+  const entryDate = resolveEntryDate(overrides.timeMs);
+  const time = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const todayKey = getTodayKey();
+  const timeLabel = formatDateTimeLabel(dateKey, time, todayKey);
   const role = getCurrentRole();
-  const dateKey = getTodayKey();
+  const who = overrides.whoSuffix ? `${role}${overrides.whoSuffix}` : role;
   const entryId = nextActionId();
   const text = `${icon} ${label}`;
-  const lastEvent = buildCareEvent('daycare', text, `${time} · ${role}`, role);
+  const lastEvent = buildCareEvent('daycare', text, `${timeLabel} · ${role}`, role);
 
   return runBoardTransaction((state) => {
-    const nextLogs = [
-      { id: entryId, text, who: role, time, dateKey },
+    const nextLogs = sortActionLogsDesc([
+      { id: entryId, text, who, time, dateKey },
       ...(state.logs || [])
-    ].slice(0, MAX_LOGS);
+    ]).slice(0, MAX_LOGS);
+
+    if (hasExplicitTime || overrides.recomputeStatus) {
+      return {
+        ...computeStatusFromLogs(nextLogs, todayKey),
+        logs: nextLogs,
+        lastEvent
+      };
+    }
 
     return {
       isAtDaycare: overrides.isAtDaycare !== undefined ? overrides.isAtDaycare : Boolean(state.isAtDaycare),
       isOuting: overrides.isOuting !== undefined ? overrides.isOuting : Boolean(state.isOuting),
       outingMemo: overrides.outingMemo !== undefined ? overrides.outingMemo : (state.outingMemo || ''),
       currentStatus: text,
-      currentStatusSub: `${time} · ${role}님이 확인함`,
+      currentStatusSub: `${time} · ${who}님이 확인함`,
       logs: nextLogs,
       lastEvent
     };
   });
 }
 
-export function toggleDaycare() {
-  const time = getTimeStr();
+export function recordDaycareAt(isDropoff, options = {}) {
+  const hasExplicitTime = Number.isFinite(Number(options.timeMs)) && Number(options.timeMs) > 0;
+  const entryDate = resolveEntryDate(options.timeMs);
+  const time = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const todayKey = getTodayKey();
+  const timeLabel = formatDateTimeLabel(dateKey, time, todayKey);
   const role = getCurrentRole();
-  const dateKey = getTodayKey();
+  const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
   const entryId = nextActionId();
+  const label = isDropoff ? '어린이집 등원 완료' : '어린이집 하원 완료';
+  const icon = isDropoff ? '🎒' : '🏡';
+  const text = `${icon} ${label}`;
+
+  let skipReason = null;
 
   return runBoardTransaction((state) => {
-    const nextIsAtDaycare = !state.isAtDaycare;
-    const label = nextIsAtDaycare ? '어린이집 등원 완료' : '어린이집 하원 완료';
-    const icon = nextIsAtDaycare ? '🎒' : '🏡';
-    const text = `${icon} ${label}`;
-    const nextLogs = [
-      { id: entryId, text, who: role, time, dateKey },
+    skipReason = null;
+    if (!hasExplicitTime && Boolean(state.isAtDaycare) === Boolean(isDropoff)) {
+      skipReason = isDropoff ? 'already_dropoff' : 'already_pickup';
+      return null;
+    }
+    if (hasExplicitTime && hasDuplicateActionLog(state.logs, { dateKey, text, time })) {
+      skipReason = 'duplicate';
+      return null;
+    }
+
+    const nextLogs = sortActionLogsDesc([
+      { id: entryId, text, who, time, dateKey },
       ...(state.logs || [])
-    ].slice(0, MAX_LOGS);
+    ]).slice(0, MAX_LOGS);
 
     return {
-      isAtDaycare: nextIsAtDaycare,
-      isOuting: Boolean(state.isOuting),
-      outingMemo: state.outingMemo || '',
-      currentStatus: text,
-      currentStatusSub: `${time} · ${role}님이 확인함`,
+      ...computeStatusFromLogs(nextLogs, todayKey),
       logs: nextLogs,
-      lastEvent: buildCareEvent('daycare', text, `${time} · ${role}`, role)
+      lastEvent: buildCareEvent('daycare', text, `${timeLabel} · ${role}`, role)
     };
   }).then((res) => {
-    if (res) {
-      showToast(`${res.currentStatus} (${time})`, {
+    if (!res && skipReason && !options.silentToast) {
+      if (skipReason === 'duplicate') {
+        showToast(`같은 시각(${timeLabel})에 동일한 기록이 이미 있어요`, { type: 'info', durationMs: 3500 });
+      } else if (skipReason === 'already_dropoff') {
+        showToast('이미 어린이집 등원 상태예요', { type: 'info', durationMs: 3000 });
+      } else if (skipReason === 'already_pickup') {
+        showToast('이미 하원 상태예요', { type: 'info', durationMs: 3000 });
+      }
+      return null;
+    }
+    if (res && !options.silentToast) {
+      showToast(`${text} (${timeLabel})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoActionRecord(entryId)
@@ -134,13 +155,114 @@ export function toggleDaycare() {
   });
 }
 
-export function extractOutingMemo(text) {
-  let cleaned = text
-    .replace(/^(지호랑|지호와|지호)\s*/g, '')
-    .replace(/(외출했어|외출중|외출 중|외출해요|외출|갑니다|가는\s*중|갔어|다녀올게|나갔어).*$/g, '')
-    .trim();
-  cleaned = cleaned.replace(/(으?로|에|에서)$/, '').trim();
-  return cleaned;
+export function recordOutingAt(isStart, customMemo = '', options = {}) {
+  const hasExplicitTime = Number.isFinite(Number(options.timeMs)) && Number(options.timeMs) > 0;
+  const entryDate = resolveEntryDate(options.timeMs);
+  const time = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const todayKey = getTodayKey();
+  const timeLabel = formatDateTimeLabel(dateKey, time, todayKey);
+  const role = getCurrentRole();
+  const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
+  const entryId = nextActionId();
+  const inputMemo = String(customMemo || '').trim();
+
+  let skipReason = null;
+  let recordedText = '';
+
+  return runBoardTransaction((state) => {
+    skipReason = null;
+    recordedText = '';
+
+    if (isStart) {
+      if (!hasExplicitTime && state.isOuting && !inputMemo) {
+        skipReason = 'already_outing';
+        return null;
+      }
+      const label = inputMemo ? `지호랑 외출 중 (${inputMemo})` : '지호랑 외출 중';
+      recordedText = `🚶‍♂️ ${label}`;
+    } else {
+      if (!hasExplicitTime && !state.isOuting) {
+        skipReason = 'not_outing';
+        return null;
+      }
+      const prevMemo = dateKey === todayKey
+        ? (state.isOuting ? (state.outingMemo || '') : findPriorOutingMemoForDate(state.logs, dateKey, time))
+        : findPriorOutingMemoForDate(state.logs, dateKey, time);
+      const suffix = prevMemo ? ` (${prevMemo})` : '';
+      recordedText = `🏠 지호랑 집 도착${suffix}`;
+    }
+
+    if (hasExplicitTime && hasDuplicateActionLog(state.logs, { dateKey, text: recordedText, time })) {
+      skipReason = 'duplicate';
+      return null;
+    }
+
+    const nextLogs = sortActionLogsDesc([
+      { id: entryId, text: recordedText, who, time, dateKey },
+      ...(state.logs || [])
+    ]).slice(0, MAX_LOGS);
+
+    return {
+      ...computeStatusFromLogs(nextLogs, todayKey),
+      logs: nextLogs,
+      lastEvent: buildCareEvent('daycare', recordedText, `${timeLabel} · ${role}`, role)
+    };
+  }).then((res) => {
+    if (!res && skipReason && !options.silentToast) {
+      if (skipReason === 'duplicate') {
+        showToast(`같은 시각(${timeLabel})에 동일한 기록이 이미 있어요`, { type: 'info', durationMs: 3500 });
+      } else if (skipReason === 'already_outing') {
+        showToast('이미 외출 중 상태예요', { type: 'info', durationMs: 3000 });
+      } else if (skipReason === 'not_outing') {
+        showToast('현재 외출 중이 아니에요', { type: 'info', durationMs: 3000 });
+      }
+      return null;
+    }
+    if (res && !options.silentToast) {
+      showToast(`${recordedText} (${timeLabel})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoActionRecord(entryId)
+      });
+    }
+    return res;
+  });
+}
+
+export function toggleDaycare() {
+  const time = getTimeStr();
+  const role = getCurrentRole();
+  const dateKey = getTodayKey();
+  const entryId = nextActionId();
+  let recordedText = '';
+
+  return runBoardTransaction((state) => {
+    const nextIsAtDaycare = !state.isAtDaycare;
+    const label = nextIsAtDaycare ? '어린이집 등원 완료' : '어린이집 하원 완료';
+    const icon = nextIsAtDaycare ? '🎒' : '🏡';
+    const text = `${icon} ${label}`;
+    recordedText = text;
+    const nextLogs = sortActionLogsDesc([
+      { id: entryId, text, who: role, time, dateKey },
+      ...(state.logs || [])
+    ]).slice(0, MAX_LOGS);
+
+    return {
+      ...computeStatusFromLogs(nextLogs, dateKey),
+      logs: nextLogs,
+      lastEvent: buildCareEvent('daycare', text, `${time} · ${role}`, role)
+    };
+  }).then((res) => {
+    if (res) {
+      showToast(`${recordedText || res.currentStatus} (${time})`, {
+        type: 'success',
+        actionLabel: '되돌리기',
+        onAction: () => undoActionRecord(entryId)
+      });
+    }
+    return res;
+  });
 }
 
 export function toggleOuting(customMemo) {
@@ -152,40 +274,35 @@ export function toggleOuting(customMemo) {
   const role = getCurrentRole();
   const dateKey = getTodayKey();
   const entryId = nextActionId();
+  let recordedText = '';
 
   return runBoardTransaction((state) => {
     const nextIsOuting = !state.isOuting;
-    let nextMemo = '';
     let label = '';
     let icon = '';
     if (nextIsOuting) {
-      nextMemo = inputMemo;
-      label = nextMemo ? `지호랑 외출 중 (${nextMemo})` : '지호랑 외출 중';
+      label = inputMemo ? `지호랑 외출 중 (${inputMemo})` : '지호랑 외출 중';
       icon = '🚶‍♂️';
     } else {
       const prevMemo = state.outingMemo ? ` (${state.outingMemo})` : '';
-      nextMemo = '';
       label = `지호랑 집 도착${prevMemo}`;
       icon = '🏠';
     }
     const text = `${icon} ${label}`;
-    const nextLogs = [
+    recordedText = text;
+    const nextLogs = sortActionLogsDesc([
       { id: entryId, text, who: role, time, dateKey },
       ...(state.logs || [])
-    ].slice(0, MAX_LOGS);
+    ]).slice(0, MAX_LOGS);
 
     return {
-      isAtDaycare: Boolean(state.isAtDaycare),
-      isOuting: nextIsOuting,
-      outingMemo: nextMemo,
-      currentStatus: text,
-      currentStatusSub: `${time} · ${role}님이 확인함`,
+      ...computeStatusFromLogs(nextLogs, dateKey),
       logs: nextLogs,
       lastEvent: buildCareEvent('daycare', text, `${time} · ${role}`, role)
     };
   }).then((res) => {
     if (res) {
-      showToast(`${res.currentStatus} (${time})`, {
+      showToast(`${recordedText || res.currentStatus} (${time})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoActionRecord(entryId)
@@ -219,7 +336,7 @@ export function openActionLogEditModal(id) {
   document.getElementById('actionLogEditText').value = log.text || '';
   document.getElementById('actionLogEditTime').value = parseKoTimeTo24(log.time) || '';
   const whoSel = document.getElementById('actionLogEditWho');
-  const baseWho = (log.who || role).replace(/\(음성\)/g, '');
+  const baseWho = (log.who || role).replace(/(?:\(AI음성\)|\(음성\))/g, '');
   whoSel.value = ROLES.includes(baseWho) ? baseWho : role;
   document.getElementById('actionLogEditModal').classList.remove('hidden');
   openManagedModal('actionLogEditModal');
@@ -251,6 +368,7 @@ export function saveActionLogEdit(e) {
     if (!isNaN(hh) && !isNaN(mm)) log.time = formatTime24ToKo(hh, mm);
   }
   log.who = document.getElementById('actionLogEditWho').value || getCurrentRole();
+  appState.logs = sortActionLogsDesc(appState.logs);
   closeActionLogEditModal();
   recalcStatusFromLogs();
   saveState(ACTION_STATUS_FIELDS);

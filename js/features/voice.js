@@ -1,48 +1,28 @@
 import { appState, getCurrentRole, saveState, weekDates } from '../state.js';
 import { showToast } from '../ui/toast.js';
-import { buildDateKey, formatTime24ToKo, parseVoiceTime, toTimeInputValue } from '../utils.js';
-import { extractOutingMemo, recordAction, toggleDaycare, toggleOuting } from './daycare.js';
-import { recordBowel, recordTemperature } from './health.js';
+import { buildDateKey, formatTimeFromDate, toTimeInputValue } from '../utils.js';
+import { recordDaycareAt, recordOutingAt } from './daycare.js';
+import { recordBowel, recordCondition, recordFeverMed, recordTemperature } from './health.js';
+import { BOWEL_ICON_MAP, CONDITION_ICON_MAP, FEVER_MED_GROUPS } from './healthHelpers.js';
 import { recordMealWithNote } from './meal.js';
 import { endSleepAt, recordSleepRange, startSleepAt, toggleSleep } from './sleep.js';
-import { parseSleepVoiceCommand, resolveGeminiSleepAction } from './sleepVoice.js';
-
-export function normalizeVoiceTime(rawTime) {
-  if (typeof rawTime !== 'string') return '';
-  const trimmed = rawTime.trim();
-  if (!trimmed) return '';
-
-  const mKo = trimmed.match(/^(오전|오후)\s*(\d{1,2}):(\d{2})$/);
-  if (mKo) {
-    const h12 = Number(mKo[2]);
-    const mm = Number(mKo[3]);
-    if (h12 >= 1 && h12 <= 12 && mm >= 0 && mm <= 59) {
-      return `${mKo[1]} ${h12}:${mKo[3]}`;
-    }
-    return '';
-  }
-
-  const m24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
-  if (m24) {
-    const hh = Number(m24[1]);
-    const mm = Number(m24[2]);
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return formatTime24ToKo(hh, mm);
-    }
-    return '';
-  }
-
-  return parseVoiceTime(trimmed) || '';
-}
+import { resolveGeminiSleepAction } from './sleepVoice.js';
+import { parseVoiceIntent } from './voiceIntent.js';
+import { resolveGeminiPointMs } from './voiceTime.js';
 
 export function handleVoiceTranscript(rawText) {
-  const text = rawText.trim();
-  if (!text) return;
+  const intent = parseVoiceIntent(rawText);
+  if (!intent) return;
+
+  if (intent.kind === 'error') {
+    showToast(intent.message, { type: 'error', durationMs: 4500 });
+    return;
+  }
 
   // 1. 요일 일정 메모 및 연장보육/휴원/방문 체크 (월~일)
-  const dayMatch = text.match(/(월|화|수|목|금|토|일)요일/);
-  if (dayMatch) {
-    const targetDayChar = dayMatch[1];
+  if (intent.kind === 'schedule') {
+    const targetDayChar = intent.dayChar;
+    const text = intent.text;
     const targetWeekDay = weekDates.find(w => w.dayName === targetDayChar);
     if (targetWeekDay && appState.schedules[targetWeekDay.key]) {
       const sched = appState.schedules[targetWeekDay.key];
@@ -58,8 +38,8 @@ export function handleVoiceTranscript(rawText) {
   }
 
   // 2. 수면 시작/끝/구간 (시각 파싱 포함)
-  const sleepCmd = parseSleepVoiceCommand(text);
-  if (sleepCmd) {
+  if (intent.kind === 'sleep') {
+    const { sleepCmd } = intent;
     if (sleepCmd.kind === 'error') {
       showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
       return;
@@ -92,81 +72,80 @@ export function handleVoiceTranscript(rawText) {
       toggleSleep();
       return;
     }
-  }
-
-  // 3. 등원/하원
-  if (/등원/.test(text)) {
-    if (!appState.isAtDaycare) toggleDaycare();
-    return;
-  }
-  if (/하원/.test(text)) {
-    if (appState.isAtDaycare) toggleDaycare();
     return;
   }
 
-  // 3-1. 지호랑 외출 / 외출에서 돌아옴
-  if (/외출.*(돌아왔|복귀|도착|끝|마쳤)|집\s*도착/.test(text)) {
-    if (appState.isOuting) toggleOuting();
+  // 3. 등원 / 하원
+  if (intent.kind === 'daycare') {
+    recordDaycareAt(intent.action === 'drop_off', {
+      timeMs: intent.hasExplicitTime ? intent.timeMs : undefined,
+      whoSuffix: '(음성)'
+    });
     return;
   }
-  if (/외출/.test(text)) {
-    const memo = extractOutingMemo(text);
-    if (!appState.isOuting) {
-      toggleOuting(memo);
-    } else if (memo) {
-      recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo });
+
+  // 4. 외출 시작 / 복귀
+  if (intent.kind === 'outing') {
+    recordOutingAt(intent.action === 'start', intent.memo || '', {
+      timeMs: intent.hasExplicitTime ? intent.timeMs : undefined,
+      whoSuffix: '(음성)'
+    });
+    return;
+  }
+
+  // 5. 식사·우유·간식·약·영양제
+  if (intent.kind === 'meal') {
+    if (intent.hasExplicitTime && intent.timeMs) {
+      const dt = new Date(intent.timeMs);
+      recordMealWithNote(intent.category, intent.icon, intent.note, formatTimeFromDate(dt), {
+        dateKey: buildDateKey(dt),
+        whoSuffix: '(음성)'
+      });
+    } else {
+      recordMealWithNote(intent.category, intent.icon, intent.note, '', {
+        whoSuffix: '(음성)'
+      });
     }
     return;
   }
 
-  // 4. 식사·우유·간식·약·영양제 (유산균/영양제·우유·약·간식 분기를 식사보다 먼저 검사)
-  const voiceTimeStr = parseVoiceTime(text);
-  if (/유산균|영양제|비타민|프로바이오틱스/.test(text)) {
-    recordMealWithNote('영양제', '🌿', text, voiceTimeStr);
-    return;
-  }
-  if (/우유|분유/.test(text)) {
-    recordMealWithNote('우유', '🍼', text, voiceTimeStr);
-    return;
-  }
-  if (/약|해열제|시럽/.test(text)) {
-    recordMealWithNote('약', '💊', text, voiceTimeStr);
-    return;
-  }
-  if (/간식|과일|과자/.test(text)) {
-    recordMealWithNote('간식·기타', '🍪', text, voiceTimeStr);
-    return;
-  }
-  if (/밥|식사|이유식|아침|점심|저녁/.test(text)) {
-    recordMealWithNote('식사', '🍚', text, voiceTimeStr);
-    return;
-  }
-
-  // 4-1. 체온 · 배변 (기존 식사·약류 판별 순서 유지 후 검사)
-  const tempMatch = text.match(/체온\s*(\d{2}(?:\.\d)?)/);
-  if (tempMatch) {
-    recordTemperature(parseFloat(tempMatch[1]), { note: text, whoSuffix: '(음성)' });
-    return;
-  }
-  if (/대변|응가|똥/.test(text)) {
-    recordBowel('대변', '💩', { note: text, whoSuffix: '(음성)' });
-    return;
-  }
-  if (/소변|쉬야/.test(text)) {
-    recordBowel('소변', '💧', { note: text, whoSuffix: '(음성)' });
-    return;
+  // 6. 건강 (체온 · 해열제 계열 · 배변 · 컨디션)
+  if (intent.kind === 'health') {
+    const healthOpts = {
+      note: intent.note,
+      whoSuffix: '(음성)',
+      ...(intent.hasExplicitTime && intent.timeMs ? { timeMs: intent.timeMs } : {})
+    };
+    if (intent.healthType === 'temp') {
+      recordTemperature(intent.tempC, healthOpts);
+      return;
+    }
+    if (intent.healthType === 'fever_med') {
+      recordFeverMed(intent.medGroup, { ...healthOpts, dose: intent.dose });
+      return;
+    }
+    if (intent.healthType === 'bowel') {
+      recordBowel(intent.subtype, intent.icon, healthOpts);
+      return;
+    }
+    if (intent.healthType === 'condition') {
+      recordCondition(intent.tag, intent.icon, healthOpts);
+      return;
+    }
   }
 
-  // 5. 그 외 일반 메모는 공지 & 준비물 체크리스트에 등록
+  // 7. 그 외 일반 메모는 공지 & 준비물 체크리스트에 등록
+  const fallbackText = intent.text || String(rawText || '').trim();
+  if (!fallbackText) return;
   if (!appState.checklist) appState.checklist = [];
   appState.checklist.unshift({
     id: Date.now(),
-    text,
+    text: fallbackText,
     done: false,
     author: `${getCurrentRole()}(음성)`
   });
   saveState(['checklist']);
-  showToast(`📋 준비물 메모 등록됨: ${text}`, { type: 'success', durationMs: 4000 });
+  showToast(`📋 준비물 메모 등록됨: ${fallbackText}`, { type: 'success', durationMs: 4000 });
 }
 
 const GEMINI_KEY_STORAGE = 'jiho_gemini_api_key';
@@ -236,15 +215,24 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 <instructions>
 사용자의 한국어 음성을 듣고, 해당하는 돌봄 기록을 JSON 배열로 추출하세요.
 여러 지시가 섞여 있으면 각각 별도의 객체로 분리하세요.
-상대 시간("30분 전에 잤어")이나 오전/오후 생략("9시에 잤어")은 현재 기준 시각을 바탕으로 24시간 "HH:MM" 형식으로 변환하세요.
+상대 시간("30분 전에 대변 봤어")이나 오전/오후 생략("7시에 대변 봤어")은 현재 기준 시각을 바탕으로 24시간 "HH:MM" 형식으로 변환하세요.
+어제/전날 발화면 dateOffset에 "yesterday"를, 오늘 명시 시 "today"를 넣으세요.
 
 지원하는 액션 타입:
 1. 요일 일정 (type: "schedule"): day("월"|"화"|"수"|"목"|"금"|"토"|"일"), extendedCare(boolean), parentVacation(boolean), isHoliday(boolean), parentStay(boolean), note(string)
-2. 수면 (type: "sleep"): action("start"|"end"|"range"|"toggle"), time(시작 시각 또는 end일 때 기상 시각, "HH:MM" 24시간 형식, 언급 시만), endTime(range일 때 기상 시각, "HH:MM" 24시간 형식)
-3. 등원/하원 (type: "daycare"): action("drop_off"|"pick_up")
-4. 외출 (type: "outing"): action("start"|"end"), memo(외출 장소/목적, 있으면)
-5. 식사/수유/약/간식 (type: "meal"): category("식사"|"우유"|"간식·기타"|"약"|"영양제"), note(내용, 예: "우유 150ml"), time("HH:MM" 24시간 형식, 언급된 경우만)
-6. 그 외 일반 메모/준비물 (type: "checklist"): text(메모 내용)
+2. 수면 (type: "sleep"): action("start"|"end"|"range"|"toggle"), time(시작 시각 또는 end일 때 기상 시각, "HH:MM" 24시간 형식, 언급 시만), endTime(range일 때 기상 시각, "HH:MM" 24시간 형식), dateOffset("today"|"yesterday", 선택)
+3. 등원/하원 (type: "daycare"): action("drop_off"|"pick_up"), time("HH:MM" 24시간 형식, 언급 시만), dateOffset("today"|"yesterday", 선택)
+4. 외출 (type: "outing"): action("start"|"end"), memo(외출 장소/목적, 있으면), time("HH:MM" 24시간 형식, 언급 시만), dateOffset("today"|"yesterday", 선택)
+5. 식사/수유/약/간식 (type: "meal"): category("식사"|"우유"|"간식·기타"|"약"|"영양제"), note(내용, 예: "우유 150ml"), time("HH:MM" 24시간 형식, 언급된 경우만), dateOffset("today"|"yesterday", 선택)
+   - 계열이 불명확한 일반 감기약/해열제는 meal(category: "약")으로 기록하세요.
+6. 건강 (type: "health"): healthType("temp"|"bowel"|"condition"|"fever_med"), time("HH:MM" 24시간 형식, 언급 시만), dateOffset("today"|"yesterday", 선택), note(선택)
+   - 체온(healthType: "temp"): tempC(숫자, 예: 38.2)
+   - 배변(healthType: "bowel"): subtype("대변"|"소변"|"묽은변")
+   - 컨디션(healthType: "condition"): tag("콧물"|"기침"|"보챔"|"구토"|"컨디션 좋음")
+   - 해열제(healthType: "fever_med"): medGroup("acetaminophen"|"ibuprofen"), dose(예: "5ml", 있으면)
+     * 타이레놀/세토펜/아세트아미노펜/빨간 챔프/콜대원 키즈 펜 → "acetaminophen"
+     * 부루펜/맥시부펜/이부프로펜/덱시부프로펜/이지엔/파란 챔프/콜대원 키즈 이부 → "ibuprofen"
+7. 그 외 일반 메모/준비물 (type: "checklist"): text(메모 내용)
 </instructions>
 
 <examples>
@@ -253,6 +241,15 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 
 입력: "밤 10시에 자서 아침 7시에 일어났어"
 출력: [{"type":"sleep","action":"range","time":"22:00","endTime":"07:00"}]
+
+입력: "지호 7시에 대변 봤어" (현재 19:49 기준)
+출력: [{"type":"health","healthType":"bowel","subtype":"대변","time":"19:00","note":"지호 7시에 대변 봤어"}]
+
+입력: "30분 전에 체온 38.2도였고 타이레놀 5ml 먹었어" (현재 19:49 기준)
+출력: [{"type":"health","healthType":"temp","tempC":38.2,"time":"19:19"},{"type":"health","healthType":"fever_med","medGroup":"acetaminophen","dose":"5ml","time":"19:19"}]
+
+입력: "아침 9시에 등원했고 오후 2시에 공원 외출했어"
+출력: [{"type":"daycare","action":"drop_off","time":"09:00"},{"type":"outing","action":"start","memo":"공원","time":"14:00"}]
 
 입력: "수요일은 연장보육이고 물티슈 챙겨야 해"
 출력: [{"type":"schedule","day":"수","extendedCare":true},{"type":"checklist","text":"물티슈 챙기기"}]
@@ -277,7 +274,7 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
         items: {
           type: 'OBJECT',
           properties: {
-            type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'checklist'] },
+            type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'health', 'checklist'] },
             day: { type: 'STRING', enum: ['월', '화', '수', '목', '금', '토', '일'] },
             extendedCare: { type: 'BOOLEAN' },
             parentVacation: { type: 'BOOLEAN' },
@@ -287,8 +284,15 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
             action: { type: 'STRING', enum: ['start', 'end', 'range', 'toggle', 'drop_off', 'pick_up'] },
             memo: { type: 'STRING' },
             category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
+            healthType: { type: 'STRING', enum: ['temp', 'bowel', 'condition', 'fever_med'] },
+            tempC: { type: 'NUMBER' },
+            subtype: { type: 'STRING', enum: ['대변', '소변', '묽은변'] },
+            tag: { type: 'STRING', enum: ['콧물', '기침', '보챔', '구토', '컨디션 좋음'] },
+            medGroup: { type: 'STRING', enum: ['acetaminophen', 'ibuprofen'] },
+            dose: { type: 'STRING' },
             time: { type: 'STRING' },
             endTime: { type: 'STRING' },
+            dateOffset: { type: 'STRING', enum: ['today', 'yesterday'] },
             text: { type: 'STRING' }
           },
           required: ['type']
@@ -340,13 +344,15 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
 
 async function applyGeminiActions(actions) {
   const nowMs = Date.now();
-  const nonTxSummaries = [];
-  const txEntries = [];
+  const validActions = (Array.isArray(actions) ? actions : []).filter(act => act && act.type);
+  const isMultiAction = validActions.length >= 2;
+  const silentToast = isMultiAction;
+
+  const committedSummaries = [];
+  let singleTxShownToast = false;
   let feedbackShown = false;
 
-  for (const act of actions) {
-    if (!act || !act.type) continue;
-
+  for (const act of validActions) {
     if (act.type === 'schedule' && act.day) {
       const targetWeekDay = weekDates.find(w => w.dayName === act.day);
       if (targetWeekDay && appState.schedules[targetWeekDay.key]) {
@@ -357,7 +363,7 @@ async function applyGeminiActions(actions) {
         if (act.parentStay) sched.parentStay = true;
         if (act.note) sched.note = sched.note ? `${sched.note} / ${act.note}` : act.note;
         saveState([`schedules.${targetWeekDay.key}`]);
-        nonTxSummaries.push(`${act.day}요일 일정`);
+        committedSummaries.push(`${act.day}요일 일정`);
       }
       continue;
     }
@@ -370,65 +376,94 @@ async function applyGeminiActions(actions) {
         feedbackShown = true;
         continue;
       }
+
+      let res = null;
+      let label = '';
       if (sleepCmd.kind === 'start') {
         if (sleepCmd.hasExplicitTime) {
-          txEntries.push({
-            promise: startSleepAt(sleepCmd.startMs, { whoSuffix: '(AI음성)' }),
-            label: appState.sleepState?.isSleeping ? '수면 시작 시간 수정' : '수면 시작'
-          });
+          label = appState.sleepState?.isSleeping ? '수면 시작 시간 수정' : '수면 시작';
+          res = await startSleepAt(sleepCmd.startMs, { whoSuffix: '(AI음성)', silentToast });
         } else if (!appState.sleepState?.isSleeping) {
-          txEntries.push({ promise: toggleSleep(), label: '수면 시작' });
+          label = '수면 시작';
+          res = await toggleSleep({ silentToast });
         } else {
-          showToast(`이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`, { type: 'info', durationMs: 3500 });
+          if (!silentToast) {
+            showToast(`이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`, { type: 'info', durationMs: 3500 });
+          }
           feedbackShown = true;
         }
       } else if (sleepCmd.kind === 'end') {
         if (sleepCmd.hasExplicitTime) {
-          txEntries.push({
-            promise: endSleepAt(sleepCmd.endMs, { whoSuffix: '(AI음성)' }),
-            label: '수면 끝'
-          });
+          label = '수면 끝';
+          res = await endSleepAt(sleepCmd.endMs, { whoSuffix: '(AI음성)', silentToast });
+          if (!res) feedbackShown = true;
         } else if (appState.sleepState?.isSleeping) {
-          txEntries.push({ promise: toggleSleep(), label: '수면 끝' });
+          label = '수면 끝';
+          res = await toggleSleep({ silentToast });
         } else {
-          showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", { type: 'info', durationMs: 4500 });
+          if (!silentToast) {
+            showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", { type: 'info', durationMs: 4500 });
+          }
           feedbackShown = true;
         }
       } else if (sleepCmd.kind === 'range') {
-        txEntries.push({
-          promise: recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix: '(AI음성)' }),
-          label: '수면 구간 기록'
-        });
+        label = '수면 구간 기록';
+        res = await recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix: '(AI음성)', silentToast });
+        if (!res) feedbackShown = true;
       } else if (sleepCmd.kind === 'toggle') {
-        txEntries.push({ promise: toggleSleep(), label: appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작' });
+        label = appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작';
+        res = await toggleSleep({ silentToast });
+      }
+
+      if (res) {
+        committedSummaries.push(label);
+        if (!silentToast) singleTxShownToast = true;
       }
       continue;
     }
 
     if (act.type === 'daycare') {
-      if (act.action === 'drop_off' && !appState.isAtDaycare) {
-        txEntries.push({ promise: toggleDaycare(), label: '등원' });
-      } else if (act.action === 'pick_up' && appState.isAtDaycare) {
-        txEntries.push({ promise: toggleDaycare(), label: '하원' });
+      if (act.action !== 'drop_off' && act.action !== 'pick_up') continue;
+      const timeRes = resolveGeminiPointMs(act.time, nowMs, act.dateOffset || null);
+      if (timeRes.hasTime && !timeRes.ok) {
+        showToast(timeRes.message, { type: 'error', durationMs: 4500 });
+        feedbackShown = true;
+        continue;
+      }
+      const isDropoff = act.action === 'drop_off';
+      const res = await recordDaycareAt(isDropoff, {
+        timeMs: timeRes.hasTime ? timeRes.ms : undefined,
+        whoSuffix: '(AI음성)',
+        silentToast
+      });
+      if (res) {
+        committedSummaries.push(isDropoff ? '등원' : '하원');
+        if (!silentToast) singleTxShownToast = true;
+      } else if (!silentToast) {
+        feedbackShown = true;
       }
       continue;
     }
 
     if (act.type === 'outing') {
-      if (act.action === 'end') {
-        if (appState.isOuting) {
-          txEntries.push({ promise: toggleOuting(), label: '외출 복귀' });
-        }
-      } else if (act.action === 'start') {
-        const memo = act.memo || '';
-        if (!appState.isOuting) {
-          txEntries.push({ promise: toggleOuting(memo), label: '외출' });
-        } else if (memo) {
-          txEntries.push({
-            promise: recordAction(`지호랑 외출 중 (${memo})`, '🚶‍♂️', { outingMemo: memo }),
-            label: '외출'
-          });
-        }
+      if (act.action !== 'start' && act.action !== 'end') continue;
+      const timeRes = resolveGeminiPointMs(act.time, nowMs, act.dateOffset || null);
+      if (timeRes.hasTime && !timeRes.ok) {
+        showToast(timeRes.message, { type: 'error', durationMs: 4500 });
+        feedbackShown = true;
+        continue;
+      }
+      const isStart = act.action === 'start';
+      const res = await recordOutingAt(isStart, act.memo || '', {
+        timeMs: timeRes.hasTime ? timeRes.ms : undefined,
+        whoSuffix: '(AI음성)',
+        silentToast
+      });
+      if (res) {
+        committedSummaries.push(isStart ? '외출' : '외출 복귀');
+        if (!silentToast) singleTxShownToast = true;
+      } else if (!silentToast) {
+        feedbackShown = true;
       }
       continue;
     }
@@ -442,11 +477,74 @@ async function applyGeminiActions(actions) {
         '식사': '🍚'
       };
       const category = iconMap[act.category] ? act.category : '식사';
-      const normalizedTime = normalizeVoiceTime(act.time);
-      txEntries.push({
-        promise: recordMealWithNote(category, iconMap[category], act.note || category, normalizedTime),
-        label: `${category}(${act.note || '기록'})`
+      const timeRes = resolveGeminiPointMs(act.time, nowMs, act.dateOffset || null);
+      if (timeRes.hasTime && !timeRes.ok) {
+        showToast(timeRes.message, { type: 'error', durationMs: 4500 });
+        feedbackShown = true;
+        continue;
+      }
+      const dt = timeRes.hasTime && timeRes.ms ? new Date(timeRes.ms) : null;
+      const timeStr = dt ? formatTimeFromDate(dt) : '';
+      const dateKey = dt ? buildDateKey(dt) : undefined;
+      const res = await recordMealWithNote(category, iconMap[category], act.note || category, timeStr, {
+        dateKey,
+        whoSuffix: '(AI음성)',
+        silentToast
       });
+      if (res) {
+        committedSummaries.push(`${category}(${act.note || '기록'})`);
+        if (!silentToast) singleTxShownToast = true;
+      }
+      continue;
+    }
+
+    if (act.type === 'health') {
+      const timeRes = resolveGeminiPointMs(act.time, nowMs, act.dateOffset || null);
+      if (timeRes.hasTime && !timeRes.ok) {
+        showToast(timeRes.message, { type: 'error', durationMs: 4500 });
+        feedbackShown = true;
+        continue;
+      }
+      const healthOpts = {
+        note: act.note || '',
+        whoSuffix: '(AI음성)',
+        silentToast,
+        ...(timeRes.hasTime && timeRes.ms ? { timeMs: timeRes.ms } : {})
+      };
+
+      if (act.healthType === 'temp') {
+        const res = await recordTemperature(act.tempC, healthOpts);
+        if (res) {
+          const tempLabel = Number.isFinite(Number(act.tempC)) ? `${Number(act.tempC).toFixed(1)}℃` : '';
+          committedSummaries.push(`체온 ${tempLabel}`.trim());
+          if (!silentToast) singleTxShownToast = true;
+        } else {
+          feedbackShown = true;
+        }
+      } else if (act.healthType === 'bowel') {
+        const subtype = BOWEL_ICON_MAP[act.subtype] ? act.subtype : '대변';
+        const res = await recordBowel(subtype, BOWEL_ICON_MAP[subtype], healthOpts);
+        if (res) {
+          committedSummaries.push(subtype);
+          if (!silentToast) singleTxShownToast = true;
+        }
+      } else if (act.healthType === 'condition') {
+        const tag = CONDITION_ICON_MAP[act.tag] ? act.tag : null;
+        if (!tag) continue;
+        const res = await recordCondition(tag, CONDITION_ICON_MAP[tag], healthOpts);
+        if (res) {
+          committedSummaries.push(tag);
+          if (!silentToast) singleTxShownToast = true;
+        }
+      } else if (act.healthType === 'fever_med') {
+        const medGroup = FEVER_MED_GROUPS[act.medGroup] ? act.medGroup : null;
+        if (!medGroup) continue;
+        const res = await recordFeverMed(medGroup, { ...healthOpts, dose: act.dose || '' });
+        if (res) {
+          committedSummaries.push(`해열제(${FEVER_MED_GROUPS[medGroup].name})`);
+          if (!silentToast) singleTxShownToast = true;
+        }
+      }
       continue;
     }
 
@@ -459,19 +557,15 @@ async function applyGeminiActions(actions) {
         author: `${getCurrentRole()}(AI음성)`
       });
       saveState(['checklist']);
-      nonTxSummaries.push(`체크리스트: ${act.text}`);
+      committedSummaries.push(`체크리스트: ${act.text}`);
     }
   }
 
-  const results = txEntries.length > 0 ? await Promise.all(txEntries.map(e => e.promise)) : [];
-  const committedSummaries = [...nonTxSummaries];
-  results.forEach((res, idx) => {
-    if (res) committedSummaries.push(txEntries[idx].label);
-  });
-
   if (committedSummaries.length > 0) {
-    showToast(`AI 음성 기록 완료: ${committedSummaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
-  } else if (!feedbackShown && nonTxSummaries.length === 0 && txEntries.length === 0) {
+    if (isMultiAction || !singleTxShownToast) {
+      showToast(`AI 음성 기록 완료: ${committedSummaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
+    }
+  } else if (!feedbackShown) {
     showToast('음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.', { type: 'info', durationMs: 4500 });
   }
 }

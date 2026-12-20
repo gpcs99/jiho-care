@@ -2,7 +2,15 @@ import { MAX_LOGS } from '../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction } from '../state.js';
 import { closeManagedModal, openManagedModal } from '../ui/modalManager.js';
 import { showToast } from '../ui/toast.js';
-import { formatTime24ToKo, formatTimeFromDate, getTodayKey, parseKoTimeTo24, toTimeInputValue } from '../utils.js';
+import {
+  buildDateKey,
+  formatDateTimeLabel,
+  formatTime24ToKo,
+  formatTimeFromDate,
+  getTodayKey,
+  parseKoTimeTo24,
+  toTimeInputValue
+} from '../utils.js';
 import {
   BOWEL_ICON_MAP,
   buildTimeMsForDateKey,
@@ -36,6 +44,11 @@ function nextHealthId() {
   const ts = Date.now();
   lastHealthId = ts > lastHealthId ? ts : lastHealthId + 1;
   return lastHealthId;
+}
+
+function resolveEntryDate(customTimeMs) {
+  const ts = Number(customTimeMs);
+  return Number.isFinite(ts) && ts > 0 ? new Date(ts) : new Date();
 }
 
 export function computeFeverMedStatus(healthLogs, nowMs = Date.now()) {
@@ -139,9 +152,11 @@ export function recordTemperature(presetTempC = null, options = {}) {
     tempInput.value = '';
   }
 
-  const nowDate = new Date();
-  const timeMs = nowDate.getTime();
-  const timeStr = formatTimeFromDate(nowDate);
+  const entryDate = resolveEntryDate(options.timeMs);
+  const timeMs = entryDate.getTime();
+  const timeStr = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const timeLabel = formatDateTimeLabel(dateKey, timeStr);
   const role = getCurrentRole();
   const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
 
@@ -152,7 +167,7 @@ export function recordTemperature(presetTempC = null, options = {}) {
     note,
     timeMs,
     timeStr,
-    dateKey: getTodayKey(),
+    dateKey,
     who
   };
 
@@ -161,15 +176,17 @@ export function recordTemperature(presetTempC = null, options = {}) {
   const eventTitle = isHighFever
     ? `🌡️ 지호 발열 ${tempLabel}℃`
     : `🌡️ 지호 체온 ${tempLabel}℃`;
-  const bodyText = note ? `${timeStr} · ${note} · ${role}` : `${timeStr} · ${role}`;
+  const bodyText = note ? `${timeLabel} · ${note} · ${role}` : `${timeLabel} · ${role}`;
   const lastEvent = buildCareEvent('health', eventTitle, bodyText, role);
 
   return runBoardTransaction((state) => ({
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
-    if (res) {
-      const toastLabel = isHighFever ? `🌡️ 발열 ${tempLabel}℃ 기록됨 (${timeStr})` : `🌡️ 체온 ${tempLabel}℃ 기록됨 (${timeStr})`;
+    if (res && !options.silentToast) {
+      const toastLabel = isHighFever
+        ? `🌡️ 발열 ${tempLabel}℃ 기록됨 (${timeLabel})`
+        : `🌡️ 체온 ${tempLabel}℃ 기록됨 (${timeLabel})`;
       showToast(toastLabel, {
         type: 'success',
         actionLabel: '되돌리기',
@@ -180,19 +197,27 @@ export function recordTemperature(presetTempC = null, options = {}) {
   });
 }
 
-export function recordFeverMed(medGroup) {
+export function recordFeverMed(medGroup, options = {}) {
   const meta = FEVER_MED_GROUPS[medGroup];
   if (!meta) return Promise.resolve(null);
 
-  const doseInput = document.getElementById('feverMedDoseInput');
-  const dose = doseInput ? doseInput.value.trim() : '';
-  if (doseInput) doseInput.value = '';
-  const note = readAndClearHealthNote(undefined);
+  let dose = '';
+  if (options.dose !== undefined) {
+    dose = String(options.dose || '').trim();
+  } else {
+    const doseInput = document.getElementById('feverMedDoseInput');
+    dose = doseInput ? doseInput.value.trim() : '';
+    if (doseInput) doseInput.value = '';
+  }
+  const note = readAndClearHealthNote(options.note);
 
-  const nowDate = new Date();
-  const timeMs = nowDate.getTime();
-  const timeStr = formatTimeFromDate(nowDate);
+  const entryDate = resolveEntryDate(options.timeMs);
+  const timeMs = entryDate.getTime();
+  const timeStr = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const timeLabel = formatDateTimeLabel(dateKey, timeStr);
   const role = getCurrentRole();
+  const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
 
   const newEntry = {
     id: nextHealthId(),
@@ -203,23 +228,23 @@ export function recordFeverMed(medGroup) {
     note,
     timeMs,
     timeStr,
-    dateKey: getTodayKey(),
-    who: role
+    dateKey,
+    who
   };
 
   const detailParts = [dose, note].filter(Boolean);
   const bodyText = detailParts.length > 0
-    ? `${timeStr} · ${detailParts.join(' · ')} · ${role}`
-    : `${timeStr} · ${role}`;
+    ? `${timeLabel} · ${detailParts.join(' · ')} · ${role}`
+    : `${timeLabel} · ${role}`;
   const lastEvent = buildCareEvent('health', `💊 지호 해열제 (${meta.name})`, bodyText, role);
 
   return runBoardTransaction((state) => ({
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
-    if (res) {
+    if (res && !options.silentToast) {
       const doseSuffix = dose ? ` ${dose}` : '';
-      showToast(`💊 ${meta.name}${doseSuffix} 기록됨 (${timeStr})`, {
+      showToast(`💊 ${meta.name}${doseSuffix} 기록됨 (${timeLabel})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoHealthLog(newEntry.id)
@@ -231,9 +256,11 @@ export function recordFeverMed(medGroup) {
 
 export function recordBowel(subtype, icon, options = {}) {
   const note = readAndClearHealthNote(options.note);
-  const nowDate = new Date();
-  const timeMs = nowDate.getTime();
-  const timeStr = formatTimeFromDate(nowDate);
+  const entryDate = resolveEntryDate(options.timeMs);
+  const timeMs = entryDate.getTime();
+  const timeStr = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const timeLabel = formatDateTimeLabel(dateKey, timeStr);
   const role = getCurrentRole();
   const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
 
@@ -245,19 +272,19 @@ export function recordBowel(subtype, icon, options = {}) {
     note,
     timeMs,
     timeStr,
-    dateKey: getTodayKey(),
+    dateKey,
     who
   };
 
-  const bodyText = note ? `${timeStr} · ${note} · ${role}` : `${timeStr} · ${role}`;
+  const bodyText = note ? `${timeLabel} · ${note} · ${role}` : `${timeLabel} · ${role}`;
   const lastEvent = buildCareEvent('health', `${icon} 지호 배변 (${subtype})`, bodyText, role);
 
   return runBoardTransaction((state) => ({
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
-    if (res) {
-      showToast(`${icon} ${subtype} 기록됨 (${timeStr})`, {
+    if (res && !options.silentToast) {
+      showToast(`${icon} ${subtype} 기록됨 (${timeLabel})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoHealthLog(newEntry.id)
@@ -269,9 +296,11 @@ export function recordBowel(subtype, icon, options = {}) {
 
 export function recordCondition(tag, icon, options = {}) {
   const note = readAndClearHealthNote(options.note);
-  const nowDate = new Date();
-  const timeMs = nowDate.getTime();
-  const timeStr = formatTimeFromDate(nowDate);
+  const entryDate = resolveEntryDate(options.timeMs);
+  const timeMs = entryDate.getTime();
+  const timeStr = formatTimeFromDate(entryDate);
+  const dateKey = buildDateKey(entryDate);
+  const timeLabel = formatDateTimeLabel(dateKey, timeStr);
   const role = getCurrentRole();
   const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
 
@@ -283,19 +312,19 @@ export function recordCondition(tag, icon, options = {}) {
     note,
     timeMs,
     timeStr,
-    dateKey: getTodayKey(),
+    dateKey,
     who
   };
 
-  const bodyText = note ? `${timeStr} · ${note} · ${role}` : `${timeStr} · ${role}`;
+  const bodyText = note ? `${timeLabel} · ${note} · ${role}` : `${timeLabel} · ${role}`;
   const lastEvent = buildCareEvent('health', `${icon} 지호 컨디션 (${tag})`, bodyText, role);
 
   return runBoardTransaction((state) => ({
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
-    if (res) {
-      showToast(`${icon} ${tag} 기록됨 (${timeStr})`, {
+    if (res && !options.silentToast) {
+      showToast(`${icon} ${tag} 기록됨 (${timeLabel})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoHealthLog(newEntry.id)
