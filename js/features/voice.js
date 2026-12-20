@@ -154,6 +154,8 @@ const MAX_RECORDING_MS = 60000;
 
 let activeRecorder = null;
 let activeRecognition = null;
+let activeNativeRecording = false;
+let nativeBridgeBound = false;
 let recordingTimer = null;
 
 export function configureGeminiKey() {
@@ -201,6 +203,10 @@ async function analyzeAudioWithGemini(audioBlob, apiKey) {
   const base64Audio = await blobToBase64(audioBlob);
   const rawMime = audioBlob.type || 'audio/webm';
   const mimeType = rawMime.split(';')[0].trim();
+  return analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey);
+}
+
+async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey) {
 
   const nowDate = new Date();
   const currentLocalDateTime = `${buildDateKey(nowDate)} ${toTimeInputValue(nowDate.getTime())}`;
@@ -613,7 +619,57 @@ function startWebSpeechFallback() {
   recognition.start();
 }
 
+function bindNativeAudioCallbacks() {
+  if (nativeBridgeBound) return;
+  nativeBridgeBound = true;
+
+  window.__onNativeAudioStarted = () => {
+    activeNativeRecording = true;
+    setVoiceBtnText('녹음 중... (완료 시 다시 터치 / 최대 60초) 🔴');
+  };
+
+  window.__onNativeAudioResult = async (base64Audio, mimeType) => {
+    activeNativeRecording = false;
+    const apiKey = appState.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE);
+    if (!apiKey || !base64Audio) {
+      setVoiceBtnText('터치하고 말씀하세요 (음성 입력)');
+      return;
+    }
+
+    setVoiceBtnText('AI가 음성을 분석하고 있어요... ⏳');
+    try {
+      const actions = await analyzeInlineAudioWithGemini(base64Audio, mimeType || 'audio/mp4', apiKey);
+      await applyGeminiActions(actions);
+    } catch (err) {
+      console.warn('Gemini 음성 분석 실패, 기본 음성 인식으로 전환합니다:', err);
+      showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${err?.message || '알 수 없는 오류'})`, { type: 'error', durationMs: 5000 });
+      startWebSpeechFallback();
+      return;
+    }
+    setVoiceBtnText('터치하고 말씀하세요 (음성 입력)');
+  };
+
+  window.__onNativeAudioError = (message) => {
+    activeNativeRecording = false;
+    const detail = message || '알 수 없는 오류';
+    showToast(`AI 마이크 녹음 실패(${detail})로 기본 음성 인식으로 전환합니다.`, { type: 'error', durationMs: 5000 });
+    startWebSpeechFallback();
+  };
+}
+
 export async function startVoiceInput() {
+  const nativeAudio = window.JihoNativeAudio;
+  const hasNativeAudio = Boolean(nativeAudio && typeof nativeAudio.isAvailable === 'function' && nativeAudio.isAvailable());
+  if (hasNativeAudio) {
+    bindNativeAudioCallbacks();
+    if (activeNativeRecording || (typeof nativeAudio.isRecording === 'function' && nativeAudio.isRecording())) {
+      activeNativeRecording = false;
+      setVoiceBtnText('AI가 음성을 분석하고 있어요... ⏳');
+      nativeAudio.stopRecording();
+      return;
+    }
+  }
+
   // 녹음 중이면 다시 눌러서 즉시 종료 및 전송
   if (activeRecorder && activeRecorder.state === 'recording') {
     clearTimeout(recordingTimer);
@@ -626,6 +682,13 @@ export async function startVoiceInput() {
     startWebSpeechFallback();
     return;
   }
+
+  if (hasNativeAudio) {
+    stopActiveRecognition();
+    nativeAudio.startRecording();
+    return;
+  }
+
   if (!navigator.mediaDevices?.getUserMedia) {
     showToast('AI 녹음 미지원(getUserMedia 없음)으로 기본 음성 인식으로 전환합니다.', { type: 'info', durationMs: 4500 });
     startWebSpeechFallback();

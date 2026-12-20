@@ -50,6 +50,8 @@ class MainActivity : AppCompatActivity() {
 
     private var lastLoadedUrl: String = ""
     private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingNativeAudioStart: Boolean = false
+    private lateinit var nativeAudioBridge: NativeAudioBridge
 
     private val requestNotiPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -62,6 +64,14 @@ class MainActivity : AppCompatActivity() {
             pendingWebPermissionRequest = null
             if (req != null) {
                 if (granted) req.grant(req.resources) else req.deny()
+            }
+            if (pendingNativeAudioStart) {
+                pendingNativeAudioStart = false
+                if (granted) {
+                    nativeAudioBridge.startAfterPermissionGranted()
+                } else {
+                    nativeAudioBridge.notifyError("마이크 권한이 거부되었습니다. 설정에서 마이크 권한을 허용해 주세요.")
+                }
             }
         }
 
@@ -97,6 +107,12 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
         }
+
+        nativeAudioBridge = NativeAudioBridge(this, webView) {
+            pendingNativeAudioStart = true
+            requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        webView.addJavascriptInterface(nativeAudioBridge, "JihoNativeAudio")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
@@ -156,7 +172,17 @@ class MainActivity : AppCompatActivity() {
         updateUiController.resumePendingInstallIfReady()
     }
 
+    override fun onPause() {
+        if (::nativeAudioBridge.isInitialized && nativeAudioBridge.isRecording()) {
+            nativeAudioBridge.cancelRecording()
+        }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        if (::nativeAudioBridge.isInitialized) {
+            nativeAudioBridge.release()
+        }
         updateUiController.destroy()
         super.onDestroy()
     }

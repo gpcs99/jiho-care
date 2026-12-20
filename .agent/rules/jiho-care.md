@@ -19,7 +19,7 @@
   - 상태 / Firebase 동기화 → `js/state.js`
   - 안드로이드 5x4 초대형 위젯 & 투명 빠른 선택 팝업 3종 → `android/app/src/main/res/layout/widget_jiho_care.xml`, `res/xml/jiho_widget_info.xml`, `widget/JihoWidgetProvider.kt`, `widget/WidgetUiStateMapper.kt`, `widget/WidgetActionReceiver.kt`, `ui/ConditionPickerActivity.kt`, `data/FeverMedCalculator.kt`, `data/PendingWriteQueue.kt`, `data/NetworkUtils.kt`, `sync/PendingWriteFlusher.kt`, `sync/PendingWriteSyncWorker.kt`
   - 안드로이드 앱 내 자동 업데이트 / CI → `android/app/src/main/java/com/jihocare/app/updater/`, `android/app/build.gradle.kts`, `.github/workflows/build-android-apk.yml`
-  - 안드로이드 메인 / 설정 화면 → `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt`, `SettingsActivity.kt`, `res/layout/activity_main.xml`, `res/layout/activity_settings.xml`, `res/values/themes.xml`
+  - 안드로이드 메인 / 네이티브 음성 브리지 / 설정 화면 → `android/app/src/main/java/com/jihocare/app/ui/MainActivity.kt`, `NativeAudioBridge.kt`, `SettingsActivity.kt`, `res/layout/activity_main.xml`, `res/layout/activity_settings.xml`, `res/values/themes.xml`
 
 ## 3. 도메인 불변 규칙
 - **시간 문자열 형식:** 앱 전체에서 `오전/오후 H:MM` 형식(`getTimeStr()`, `formatTime24ToKo()`)으로 통일한다.
