@@ -52,7 +52,7 @@ export async function analyzeAudioWithGemini(audioBlob, apiKey) {
   return analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey);
 }
 
-export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey) {
+export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey, options = {}) {
   const nowDate = new Date();
   const currentLocalDateTime = `${buildDateKey(nowDate)} ${toTimeInputValue(nowDate.getTime())}`;
 
@@ -164,7 +164,8 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
           'Content-Type': 'application/json',
           'x-goog-api-key': apiKey
         },
-        body: requestBody
+        body: requestBody,
+        ...(options?.signal ? { signal: options.signal } : {})
       }
     );
 

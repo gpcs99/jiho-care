@@ -52,6 +52,10 @@ class CarePrefs(context: Context) {
         get() = prefs.getInt(KEY_SKIPPED_UPDATE_VERSION_CODE, 0)
         set(value) = prefs.edit().putInt(KEY_SKIPPED_UPDATE_VERSION_CODE, value).apply()
 
+    var cachedGeminiApiKey: String
+        get() = prefs.getString(KEY_CACHED_GEMINI_API_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CACHED_GEMINI_API_KEY, value.trim()).apply()
+
     fun isWidgetActionDebounced(actionKey: String, windowMs: Long = 4_000L): Boolean {
         val lastKey = prefs.getString(KEY_LAST_WIDGET_ACTION, "")
         val lastAt = prefs.getLong(KEY_LAST_WIDGET_ACTION_AT, 0L)
@@ -145,7 +149,10 @@ class CarePrefs(context: Context) {
                 }
             })
         }
-        prefs.edit().putString(KEY_CACHED_STATE, json.toString()).apply()
+        prefs.edit()
+            .putString(KEY_CACHED_STATE, json.toString())
+            .putString(KEY_CACHED_GEMINI_API_KEY, state.geminiApiKey.trim())
+            .apply()
     }
 
     fun loadCachedState(): CareBoardState {
@@ -334,5 +341,6 @@ class CarePrefs(context: Context) {
         private const val KEY_CACHED_STATE = "cached_board_state"
         private const val KEY_PENDING_WRITE_QUEUE = "pending_write_queue"
         private const val KEY_SKIPPED_UPDATE_VERSION_CODE = "skipped_update_version_code"
+        private const val KEY_CACHED_GEMINI_API_KEY = "cached_gemini_api_key"
     }
 }

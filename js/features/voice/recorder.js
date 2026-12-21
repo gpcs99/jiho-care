@@ -59,7 +59,15 @@ function bindNativeAudioCallbacks({ getApiKey, onInlineAudio, onTranscript }) {
 
   window.__onNativeAudioStarted = () => {
     activeNativeRecording = true;
-    setVoiceBtnText('녹음 중... (완료 시 다시 터치 / 최대 60초) 🔴');
+    setVoiceBtnText('듣는 중... 말씀이 끝나면 자동 완료 (수동 터치 가능) 🔴');
+  };
+
+  window.__onNativeAudioCancelled = (message) => {
+    activeNativeRecording = false;
+    setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
+    if (message) {
+      showToast(message, { type: 'info', durationMs: 3500 });
+    }
   };
 
   window.__onNativeAudioResult = async (base64Audio, mimeType) => {

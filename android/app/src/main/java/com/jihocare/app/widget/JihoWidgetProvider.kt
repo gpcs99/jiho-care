@@ -17,6 +17,7 @@ import com.jihocare.app.sync.CareSyncService
 import com.jihocare.app.sync.WidgetRefreshWorker
 import com.jihocare.app.ui.ConditionPickerActivity
 import com.jihocare.app.ui.MainActivity
+import com.jihocare.app.ui.VoiceCaptureActivity
 
 class JihoWidgetProvider : AppWidgetProvider() {
 
@@ -141,6 +142,10 @@ class JihoWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widgetHeader, openAppPi)
 
             views.setOnClickPendingIntent(
+                R.id.btnVoice,
+                voiceCapturePendingIntent(context, 23)
+            )
+            views.setOnClickPendingIntent(
                 R.id.btnRefresh,
                 actionPendingIntent(context, WidgetActionReceiver.ACTION_REFRESH, 11)
             )
@@ -206,6 +211,19 @@ class JihoWidgetProvider : AppWidgetProvider() {
             val intent = Intent(context, ConditionPickerActivity::class.java).apply {
                 action = "${ConditionPickerActivity.ACTION_OPEN_PICKER}.$mode"
                 putExtra(ConditionPickerActivity.EXTRA_PICKER_MODE, mode)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            return PendingIntent.getActivity(
+                context,
+                reqCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun voiceCapturePendingIntent(context: Context, reqCode: Int): PendingIntent {
+            val intent = Intent(context, VoiceCaptureActivity::class.java).apply {
+                action = VoiceCaptureActivity.ACTION_OPEN_VOICE_CAPTURE
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             return PendingIntent.getActivity(

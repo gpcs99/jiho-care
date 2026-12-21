@@ -341,7 +341,8 @@ export function initSync(renderCallback, onInitialSyncCallback = null) {
     familyDocRef = doc(db, "family_boards", "jiho_main");
 
     onSnapshot(familyDocRef, (docSnap) => {
-      document.getElementById('syncText').textContent = '실시간 연결됨';
+      const syncTextEl = document.getElementById('syncText');
+      if (syncTextEl) syncTextEl.textContent = '실시간 연결됨';
       if (docSnap.exists()) {
         const remoteData = docSnap.data();
         const nextState = { ...appState, ...remoteData };
@@ -361,8 +362,10 @@ export function initSync(renderCallback, onInitialSyncCallback = null) {
       runInitialSyncOnce();
     });
   } else {
-    document.getElementById('setupBanner').classList.remove('hidden');
-    document.getElementById('syncText').textContent = '로컬 모드';
+    const setupBannerEl = document.getElementById('setupBanner');
+    if (setupBannerEl) setupBannerEl.classList.remove('hidden');
+    const syncTextEl = document.getElementById('syncText');
+    if (syncTextEl) syncTextEl.textContent = '로컬 모드';
     const saved = localStorage.getItem('jiho_local_state');
     if (saved) appState = { ...appState, ...JSON.parse(saved) };
     if (!Array.isArray(appState.healthLogs)) {

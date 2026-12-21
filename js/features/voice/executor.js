@@ -193,15 +193,18 @@ function normalizeGeminiAction(act, nowMs) {
 }
 
 async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
-  if (!sleepCmd) return { committed: false, feedbackShown: false };
+  if (!sleepCmd) return { committed: false, feedbackShown: false, feedbackMessage: '' };
   if (sleepCmd.kind === 'error') {
-    showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
-    return { committed: false, feedbackShown: true };
+    if (!silentToast) {
+      showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
+    }
+    return { committed: false, feedbackShown: true, feedbackMessage: sleepCmd.message || '' };
   }
 
   let res = null;
   let label = '';
   let feedbackShown = false;
+  let feedbackMessage = '';
 
   if (sleepCmd.kind === 'start') {
     if (sleepCmd.hasExplicitTime) {
@@ -211,8 +214,9 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
       label = '수면 시작';
       res = await toggleSleep({ silentToast });
     } else {
+      feedbackMessage = `이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`;
       if (!silentToast) {
-        showToast(`이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`, { type: 'info', durationMs: 3500 });
+        showToast(feedbackMessage, { type: 'info', durationMs: 3500 });
       }
       feedbackShown = true;
     }
@@ -220,20 +224,27 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
     if (sleepCmd.hasExplicitTime) {
       label = '수면 끝';
       res = await endSleepAt(sleepCmd.endMs, { whoSuffix, silentToast });
-      if (!res) feedbackShown = true;
+      if (!res) {
+        feedbackShown = true;
+        feedbackMessage = '진행 중인 수면이 없거나 기상 시간을 기록할 수 없어요.';
+      }
     } else if (appState.sleepState?.isSleeping) {
       label = '수면 끝';
       res = await toggleSleep({ silentToast });
     } else {
+      feedbackMessage = "진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.";
       if (!silentToast) {
-        showToast("진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.", { type: 'info', durationMs: 4500 });
+        showToast(feedbackMessage, { type: 'info', durationMs: 4500 });
       }
       feedbackShown = true;
     }
   } else if (sleepCmd.kind === 'range') {
     label = '수면 구간 기록';
     res = await recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix, silentToast });
-    if (!res) feedbackShown = true;
+    if (!res) {
+      feedbackShown = true;
+      feedbackMessage = '수면 구간 시간이 올바르지 않아 기록하지 못했어요.';
+    }
   } else if (sleepCmd.kind === 'toggle') {
     label = appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작';
     res = await toggleSleep({ silentToast });
@@ -243,7 +254,8 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
     committed: Boolean(res),
     summary: label,
     shownOwnToast: Boolean(res) && !silentToast,
-    feedbackShown
+    feedbackShown,
+    feedbackMessage
   };
 }
 
@@ -283,19 +295,23 @@ async function executeHealthAction(act, { whoSuffix, silentToast }) {
   return { committed: false, feedbackShown: false };
 }
 
-export async function executeVoiceActions(actions, { whoSuffix, source }) {
+export async function executeVoiceActions(actions, { whoSuffix, source, headless = false }) {
   const validActions = (Array.isArray(actions) ? actions : []).filter(Boolean);
   const isAi = source === 'gemini';
   const isMultiAction = isAi && validActions.length >= 2;
-  const silentToast = isMultiAction;
+  const silentToast = headless || isMultiAction;
 
   const committedSummaries = [];
+  const feedbackMessages = [];
   let singleTxShownToast = false;
   let feedbackShown = false;
 
   for (const act of validActions) {
     if (act.type === 'error') {
-      showToast(act.message, { type: 'error', durationMs: 4500 });
+      if (!headless) {
+        showToast(act.message, { type: 'error', durationMs: 4500 });
+      }
+      if (act.message) feedbackMessages.push(act.message);
       feedbackShown = true;
       continue;
     }
@@ -310,7 +326,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
       });
       if (res) {
         committedSummaries.push(`${act.day}요일 일정`);
-        if (!isAi && act.localToast) {
+        if (!isAi && !headless && act.localToast) {
           showToast(act.localToast, { type: 'success', durationMs: 5000 });
           singleTxShownToast = true;
         }
@@ -325,6 +341,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
         if (outcome.shownOwnToast) singleTxShownToast = true;
       }
       if (outcome.feedbackShown) feedbackShown = true;
+      if (outcome.feedbackMessage) feedbackMessages.push(outcome.feedbackMessage);
       continue;
     }
 
@@ -338,8 +355,9 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
       if (res) {
         committedSummaries.push(isDropoff ? '등원' : '하원');
         if (!silentToast) singleTxShownToast = true;
-      } else if (!silentToast) {
-        feedbackShown = true;
+      } else {
+        if (!silentToast) feedbackShown = true;
+        feedbackMessages.push(isDropoff ? '등원 기록을 저장하지 못했어요.' : '하원 기록을 저장하지 못했어요.');
       }
       continue;
     }
@@ -354,8 +372,9 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
       if (res) {
         committedSummaries.push(isStart ? '외출' : '외출 복귀');
         if (!silentToast) singleTxShownToast = true;
-      } else if (!silentToast) {
-        feedbackShown = true;
+      } else {
+        if (!silentToast) feedbackShown = true;
+        feedbackMessages.push(isStart ? '외출 기록을 저장하지 못했어요.' : '외출 복귀 기록을 저장하지 못했어요.');
       }
       continue;
     }
@@ -383,7 +402,12 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
         committedSummaries.push(outcome.summary);
         if (outcome.shownOwnToast) singleTxShownToast = true;
       }
-      if (outcome.feedbackShown) feedbackShown = true;
+      if (outcome.feedbackShown) {
+        feedbackShown = true;
+        if (act.healthType === 'temp') {
+          feedbackMessages.push('체온 값이 올바르지 않아 기록하지 못했어요.');
+        }
+      }
       continue;
     }
 
@@ -391,7 +415,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
       const res = await addChecklistEntry(act.text, { whoSuffix });
       if (res) {
         committedSummaries.push(`체크리스트: ${act.text}`);
-        if (!isAi && act.localToast) {
+        if (!isAi && !headless && act.localToast) {
           showToast(act.localToast, { type: 'success', durationMs: 4000 });
           singleTxShownToast = true;
         }
@@ -399,29 +423,45 @@ export async function executeVoiceActions(actions, { whoSuffix, source }) {
     }
   }
 
-  if (isAi) {
-    if (committedSummaries.length > 0) {
+  const ok = committedSummaries.length > 0;
+  let message = '';
+  if (ok) {
+    message = committedSummaries.join(' · ');
+  } else if (feedbackMessages.length > 0) {
+    message = feedbackMessages[0];
+  } else {
+    message = '음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.';
+  }
+
+  if (isAi && !headless) {
+    if (ok) {
       if (isMultiAction || !singleTxShownToast) {
-        showToast(`AI 음성 기록 완료: ${committedSummaries.join(' · ')}`, { type: 'success', durationMs: 5000 });
+        showToast(`AI 음성 기록 완료: ${message}`, { type: 'success', durationMs: 5000 });
       }
     } else if (!feedbackShown) {
-      showToast('음성에서 기록할 내용을 찾지 못했습니다. 다시 말씀해 주세요.', { type: 'info', durationMs: 4500 });
+      showToast(message, { type: 'info', durationMs: 4500 });
     }
   }
+
+  return { ok, committedSummaries, message };
 }
 
 export function handleVoiceTranscript(rawText) {
   const intent = parseVoiceIntent(rawText);
-  if (!intent) return Promise.resolve();
+  if (!intent) return Promise.resolve({ ok: false, committedSummaries: [], message: '' });
   const normalized = normalizeLocalIntent(intent, rawText);
   return executeVoiceActions(normalized, { whoSuffix: '(음성)', source: 'local' });
 }
 
-export async function applyGeminiActions(actions) {
+export async function applyGeminiActions(actions, options = {}) {
   const nowMs = Date.now();
   const rawList = Array.isArray(actions) ? actions : [];
   const normalized = rawList
     .map(act => normalizeGeminiAction(act, nowMs))
     .filter(Boolean);
-  return executeVoiceActions(normalized, { whoSuffix: '(AI음성)', source: 'gemini' });
+  return executeVoiceActions(normalized, {
+    whoSuffix: '(AI음성)',
+    source: 'gemini',
+    headless: Boolean(options?.headless)
+  });
 }

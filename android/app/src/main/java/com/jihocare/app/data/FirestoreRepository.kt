@@ -671,7 +671,8 @@ object FirestoreRepository {
             logs = logs,
             lastEvent = lastEvent,
             lastIalimiEventKey = data["lastIalimiEventKey"] as? String ?: "",
-            lastIalimiAt = (data["lastIalimiAt"] as? Number)?.toLong() ?: 0L
+            lastIalimiAt = (data["lastIalimiAt"] as? Number)?.toLong() ?: 0L,
+            geminiApiKey = (data["geminiApiKey"] as? String)?.trim() ?: ""
         )
     }
 

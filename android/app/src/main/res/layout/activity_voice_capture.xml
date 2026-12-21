@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/voiceBackdrop"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:clickable="true"
+    android:contentDescription="바깥 영역을 눌러 음성 팝업 닫기"
+    android:focusable="true"
+    android:padding="20dp">
+
+    <!-- Hidden 1dp WebView for lightweight voice-headless.html execution -->
+    <WebView
+        android:id="@+id/headlessVoiceWebView"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:alpha="0"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="invisible" />
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/voiceCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        app:cardBackgroundColor="#FFFFFF"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="12dp"
+        app:strokeColor="#E2E8F0"
+        app:strokeWidth="1dp">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fillViewport="false"
+            android:scrollbars="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+            <!-- Visual Indicator Area (Recording Pulse / Analyzing Spinner / Done / Error) -->
+            <FrameLayout
+                android:layout_width="124dp"
+                android:layout_height="124dp"
+                android:layout_marginBottom="12dp">
+
+                <!-- Recording Pulse Ring + Mic Circle -->
+                <FrameLayout
+                    android:id="@+id/groupMicVisual"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <View
+                        android:id="@+id/viewVoicePulseRing"
+                        android:layout_width="96dp"
+                        android:layout_height="96dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.35"
+                        android:background="@drawable/bg_voice_pulse_ring" />
+
+                    <TextView
+                        android:id="@+id/tvMicCircle"
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_voice_mic_circle"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:text="🎤"
+                        android:textSize="34sp" />
+                </FrameLayout>
+
+                <!-- Analyzing Spinner -->
+                <ProgressBar
+                    android:id="@+id/progressVoiceAnalyzing"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
+
+                <!-- Result Emoji (Done / Error) -->
+                <TextView
+                    android:id="@+id/tvVoiceResultIcon"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="✅"
+                    android:textSize="54sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- Primary Status Title -->
+            <TextView
+                android:id="@+id/tvVoiceTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="🔴 듣는 중... 말씀하세요"
+                android:textColor="#0F172A"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <!-- Elapsed Time Pill (Visible while recording) -->
+            <TextView
+                android:id="@+id/tvVoiceElapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_chip_pending"
+                android:paddingStart="14dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="4dp"
+                android:text="00:00"
+                android:textColor="#9A3412"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <!-- Summary / Error Detail Box (Visible in DONE or ERROR) -->
+            <TextView
+                android:id="@+id/tvVoiceDetail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_chip_done"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:paddingStart="14dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="12dp"
+                android:text=""
+                android:textColor="#065F46"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <!-- Hint Subtitle -->
+            <TextView
+                android:id="@+id/tvVoiceSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="18dp"
+                android:gravity="center"
+                android:text="말씀이 끝나면 자동으로 기록됩니다"
+                android:textColor="#64748B"
+                android:textSize="15sp" />
+
+            <!-- Recording Action Buttons -->
+            <LinearLayout
+                android:id="@+id/groupRecordingActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVoiceFinish"
+                    style="@style/Widget.Material3.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:contentDescription="말하기 완료하고 바로 기록하기"
+                    android:minHeight="58dp"
+                    android:text="말하기 완료"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#EA580C"
+                    app:cornerRadius="16dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVoiceCancel"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="음성 녹음 취소하고 팝업 닫기"
+                    android:minHeight="52dp"
+                    android:text="취소"
+                    android:textColor="#475569"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="#CBD5E1"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+
+            <!-- Error Action Buttons -->
+            <LinearLayout
+                android:id="@+id/groupErrorActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVoiceRetry"
+                    style="@style/Widget.Material3.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:contentDescription="다시 음성으로 말하기"
+                    android:minHeight="58dp"
+                    android:text="🎤 다시 말하기"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#4F46E5"
+                    app:cornerRadius="16dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVoiceClose"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="팝업 닫기"
+                    android:minHeight="52dp"
+                    android:text="닫기"
+                    android:textColor="#475569"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="#CBD5E1"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </com.google.android.material.card.MaterialCardView>
+
+</FrameLayout>

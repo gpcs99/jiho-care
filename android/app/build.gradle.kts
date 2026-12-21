@@ -98,7 +98,7 @@ dependencies {
 val syncWebAssets by tasks.registering(Sync::class) {
     val repoRoot = rootProject.projectDir.parentFile
     from(repoRoot) {
-        include("index.html", "css/**", "js/**")
+        include("index.html", "voice-headless.html", "css/**", "js/**")
     }
     into(file("src/main/assets/web"))
 }

@@ -76,7 +76,8 @@ data class CareBoardState(
     val logs: List<ActionLog> = emptyList(),
     val lastEvent: CareEvent? = null,
     val lastIalimiEventKey: String = "",
-    val lastIalimiAt: Long = 0L
+    val lastIalimiAt: Long = 0L,
+    val geminiApiKey: String = ""
 )
 
 data class TodaySummary(
