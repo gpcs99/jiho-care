@@ -73,8 +73,27 @@ class JihoWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.chronometerSleep, View.GONE)
             }
 
-            // 2. Today Summary Bar (Full width)
+            // 2. Today Summary Bar / Temporary 9-second Inline Undo Bar
             views.setTextViewText(R.id.tvTodaySummary, ui.summaryLine)
+            val activeUndo = try {
+                UndoRegistry(context).latestActivePending()
+            } catch (_: Exception) {
+                null
+            }
+            if (activeUndo != null) {
+                val undoLabel = "↩️ ${activeUndo.summary} 기록됨 · 되돌리기"
+                views.setViewVisibility(R.id.tvTodaySummary, View.GONE)
+                views.setViewVisibility(R.id.btnWidgetUndoBar, View.VISIBLE)
+                views.setTextViewText(R.id.btnWidgetUndoBar, undoLabel)
+                views.setContentDescription(R.id.btnWidgetUndoBar, "${activeUndo.summary} 기록 되돌리기")
+                views.setOnClickPendingIntent(
+                    R.id.btnWidgetUndoBar,
+                    WidgetUndoNotificationHelper.buildUndoPendingIntent(context, activeUndo)
+                )
+            } else {
+                views.setViewVisibility(R.id.tvTodaySummary, View.VISIBLE)
+                views.setViewVisibility(R.id.btnWidgetUndoBar, View.GONE)
+            }
 
             // 3. Row 1 Left: Sleep / Wake Button (One-Tap Toggle)
             ui.sleepButton.background?.let {

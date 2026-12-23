@@ -97,6 +97,14 @@ class UndoRegistry internal constructor(
         }
     }
 
+    fun latestActivePending(nowMs: Long = System.currentTimeMillis()): UndoEntry? {
+        return synchronized(lock) {
+            loadAndNormalizeLocked(nowMs).lastOrNull { entry ->
+                entry.status == UndoStatus.PENDING && nowMs <= entry.expiresAtMs
+            }
+        }
+    }
+
     fun tryClaimUndo(
         undoToken: String,
         nowMs: Long = System.currentTimeMillis()

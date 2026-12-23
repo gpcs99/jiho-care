@@ -36,11 +36,14 @@ import com.jihocare.app.data.NetworkUtils
 import com.jihocare.app.sync.CareNotificationHelper
 import com.jihocare.app.sync.WidgetRefreshWorker
 import com.jihocare.app.widget.JihoWidgetProvider
+import com.jihocare.app.widget.UndoEntry
 import com.jihocare.app.widget.UndoJsonCodec
 import com.jihocare.app.widget.UndoSource
 import com.jihocare.app.widget.WidgetUndoNotificationHelper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
 
@@ -74,9 +77,11 @@ class VoiceCaptureActivity : AppCompatActivity() {
     private lateinit var tvDetail: TextView
     private lateinit var tvSubtitle: TextView
     private lateinit var groupRecordingActions: View
+    private lateinit var groupDoneActions: View
     private lateinit var groupErrorActions: View
     private lateinit var btnFinish: Button
     private lateinit var btnCancel: Button
+    private lateinit var btnVoiceUndo: Button
     private lateinit var btnRetry: Button
     private lateinit var btnClose: Button
 
@@ -89,6 +94,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
     private var analysisActive = false
     private var currentRequestId: Long = 0L
     private var pendingAudio: PendingAudioRequest? = null
+    private var latestUndoEntry: UndoEntry? = null
 
     private data class PendingAudioRequest(
         val requestId: Long,
@@ -156,9 +162,11 @@ class VoiceCaptureActivity : AppCompatActivity() {
         tvDetail = findViewById(R.id.tvVoiceDetail)
         tvSubtitle = findViewById(R.id.tvVoiceSubtitle)
         groupRecordingActions = findViewById(R.id.groupRecordingActions)
+        groupDoneActions = findViewById(R.id.groupDoneActions)
         groupErrorActions = findViewById(R.id.groupErrorActions)
         btnFinish = findViewById(R.id.btnVoiceFinish)
         btnCancel = findViewById(R.id.btnVoiceCancel)
+        btnVoiceUndo = findViewById(R.id.btnVoiceUndo)
         btnRetry = findViewById(R.id.btnVoiceRetry)
         btnClose = findViewById(R.id.btnVoiceClose)
 
@@ -314,6 +322,19 @@ class VoiceCaptureActivity : AppCompatActivity() {
         btnRetry.setOnClickListener {
             startVoiceSession()
         }
+        btnVoiceUndo.setOnClickListener {
+            val entry = latestUndoEntry ?: return@setOnClickListener
+            latestUndoEntry = null
+            btnVoiceUndo.isEnabled = false
+            mainHandler.removeCallbacks(autoDismissRunnable)
+            val undoIntent = WidgetUndoNotificationHelper.buildUndoIntent(
+                context = applicationContext,
+                undoToken = entry.undoToken,
+                notificationId = entry.notificationId
+            )
+            applicationContext.sendBroadcast(undoIntent)
+            finishAndRemoveTask()
+        }
         btnClose.setOnClickListener {
             if (uiState != UiState.ANALYZING) {
                 finishAndRemoveTask()
@@ -449,6 +470,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
     private fun showRecordingState() {
         uiState = UiState.RECORDING
+        latestUndoEntry = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         groupMicVisual.visibility = View.VISIBLE
         progressAnalyzing.visibility = View.GONE
@@ -463,6 +485,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
         btnFinish.isEnabled = true
         groupRecordingActions.visibility = View.VISIBLE
+        groupDoneActions.visibility = View.GONE
         groupErrorActions.visibility = View.GONE
 
         viewPulseRing.scaleX = 1.0f
@@ -472,6 +495,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
     private fun showAnalyzingState() {
         uiState = UiState.ANALYZING
+        latestUndoEntry = null
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         groupMicVisual.visibility = View.GONE
         progressAnalyzing.visibility = View.VISIBLE
@@ -484,11 +508,13 @@ class VoiceCaptureActivity : AppCompatActivity() {
         tvSubtitle.visibility = View.VISIBLE
 
         groupRecordingActions.visibility = View.GONE
+        groupDoneActions.visibility = View.GONE
         groupErrorActions.visibility = View.GONE
     }
 
     private fun showDoneState(summaryMessage: String) {
         uiState = UiState.DONE
+        latestUndoEntry = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         groupMicVisual.visibility = View.GONE
         progressAnalyzing.visibility = View.GONE
@@ -504,7 +530,9 @@ class VoiceCaptureActivity : AppCompatActivity() {
         tvSubtitle.text = "잠시 후 자동으로 닫힙니다 (화면을 누르면 바로 닫혀요)"
         tvSubtitle.visibility = View.VISIBLE
 
+        btnVoiceUndo.isEnabled = true
         groupRecordingActions.visibility = View.GONE
+        groupDoneActions.visibility = View.GONE
         groupErrorActions.visibility = View.GONE
 
         mainHandler.removeCallbacks(autoDismissRunnable)
@@ -513,6 +541,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
     private fun showErrorState(message: String) {
         uiState = UiState.ERROR
+        latestUndoEntry = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         groupMicVisual.visibility = View.GONE
         progressAnalyzing.visibility = View.GONE
@@ -529,6 +558,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
         tvSubtitle.visibility = View.VISIBLE
 
         groupRecordingActions.visibility = View.GONE
+        groupDoneActions.visibility = View.GONE
         groupErrorActions.visibility = View.VISIBLE
     }
 
@@ -552,6 +582,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
     }
 
     private fun dispatchVoiceUndoNotificationAsync(
+        requestId: Long,
         undoPayloadJson: String?,
         fallbackSummary: String
     ) {
@@ -559,12 +590,45 @@ class VoiceCaptureActivity : AppCompatActivity() {
         val appContext = applicationContext
         val appScope = (application as JihoCareApplication).appScope
         appScope.launch {
-            WidgetUndoNotificationHelper.showUndoNotification(
+            val entry = WidgetUndoNotificationHelper.showUndoNotification(
                 context = appContext,
                 source = UndoSource.VOICE_POPUP,
                 summary = payload.summary,
-                targets = payload.targets
-            )
+                targets = payload.targets,
+                registerEvenIfBlocked = true
+            ) ?: return@launch
+            withContext(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed && uiState == UiState.DONE && requestId == currentRequestId) {
+                    latestUndoEntry = entry
+                    btnVoiceUndo.isEnabled = true
+                    groupDoneActions.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun handleVoiceBridgeResult(
+        requestId: Long,
+        ok: Boolean,
+        summaryMessage: String?,
+        undoPayloadJson: String?
+    ) {
+        mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            if (!analysisActive || requestId != currentRequestId) return@post
+            mainHandler.removeCallbacks(engineReadyTimeoutRunnable)
+            mainHandler.removeCallbacks(analysisTimeoutRunnable)
+            pendingAudio = null
+            analysisActive = false
+
+            val msg = summaryMessage?.trim().orEmpty()
+            if (ok) {
+                showDoneState(msg)
+                dispatchVoiceUndoNotificationAsync(requestId, undoPayloadJson, msg)
+                syncWidgetsAndNotificationImmediately()
+            } else {
+                showErrorState(msg)
+            }
         }
     }
 
@@ -591,33 +655,17 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onResult(requestId: Long, ok: Boolean, summaryMessage: String?) {
-            onResult(requestId, ok, summaryMessage, null)
+            handleVoiceBridgeResult(requestId, ok, summaryMessage, null)
         }
 
         @JavascriptInterface
-        fun onResult(
+        fun onResultWithUndo(
             requestId: Long,
             ok: Boolean,
             summaryMessage: String?,
             undoPayloadJson: String?
         ) {
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                if (!analysisActive || requestId != currentRequestId) return@post
-                mainHandler.removeCallbacks(engineReadyTimeoutRunnable)
-                mainHandler.removeCallbacks(analysisTimeoutRunnable)
-                pendingAudio = null
-                analysisActive = false
-
-                val msg = summaryMessage?.trim().orEmpty()
-                if (ok) {
-                    dispatchVoiceUndoNotificationAsync(undoPayloadJson, msg)
-                    syncWidgetsAndNotificationImmediately()
-                    showDoneState(msg)
-                } else {
-                    showErrorState(msg)
-                }
-            }
+            handleVoiceBridgeResult(requestId, ok, summaryMessage, undoPayloadJson)
         }
     }
 

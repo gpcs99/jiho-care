@@ -65,14 +65,18 @@ class WidgetUndoReceiver : BroadcastReceiver() {
                 if (extraNotiId >= 0) {
                     WidgetUndoNotificationHelper.cancelNotification(appContext, extraNotiId)
                 }
+                JihoWidgetProvider.updateAllWidgets(appContext)
                 return
             }
             is UndoRegistry.ClaimResult.AlreadyHandled -> {
                 WidgetUndoNotificationHelper.cancelNotification(appContext, claim.entry.notificationId)
+                JihoWidgetProvider.updateAllWidgets(appContext)
                 return
             }
             is UndoRegistry.ClaimResult.Expired -> {
                 WidgetUndoNotificationHelper.cancelNotification(appContext, claim.entry.notificationId)
+                JihoWidgetProvider.updateAllWidgets(appContext)
+                showToast(appContext, "되돌리기 시간이 지났어요")
                 return
             }
             is UndoRegistry.ClaimResult.Claimed -> {

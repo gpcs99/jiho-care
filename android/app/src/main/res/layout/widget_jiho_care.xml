@@ -105,25 +105,52 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Row 2: Full-Width Large Today Summary (Meal/Milk/Snack/Sleep/Stool/Condition) -->
-        <TextView
-            android:id="@+id/tvTodaySummary"
+        <!-- Row 2: Full-Width Large Today Summary / Temporary 9s Inline Undo Bar -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="4dp"
-            android:layout_weight="0.85"
-            android:autoSizeMaxTextSize="24sp"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeStepGranularity="1sp"
-            android:autoSizeTextType="uniform"
-            android:ellipsize="end"
-            android:gravity="start|center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="🍚 0회 · 🍼 0회 · 🍪 0회 · 💤 0분 · 💩 0회"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:layout_weight="0.85">
+
+            <TextView
+                android:id="@+id/tvTodaySummary"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:autoSizeMaxTextSize="24sp"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:ellipsize="end"
+                android:gravity="start|center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="🍚 0회 · 🍼 0회 · 🍪 0회 · 💤 0분 · 💩 0회"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnWidgetUndoBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:autoSizeMaxTextSize="22sp"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:background="@drawable/bg_widget_undo_bar"
+                android:contentDescription="방금 기록 되돌리기"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="↩️ 방금 기록됨 · 눌러서 되돌리기"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
     <!-- Bottom 3-Row Uniform 2-Split Ultra-Large Grid (2 + 2 + 2) -->

@@ -58,13 +58,16 @@ function buildUndoPayloadJson(result) {
 function notifyResult(requestId, ok, summaryMessage, undoPayloadJson = '') {
   try {
     const bridge = window.JihoVoicePopupBridge;
-    if (!bridge || typeof bridge.onResult !== 'function') return;
-    bridge.onResult(
-      Number(requestId) || 0,
-      Boolean(ok),
-      String(summaryMessage || ''),
-      String(undoPayloadJson || '')
-    );
+    if (!bridge) return;
+    const reqNum = Number(requestId) || 0;
+    const okBool = Boolean(ok);
+    const msgStr = String(summaryMessage || '');
+    const undoStr = String(undoPayloadJson || '');
+    if (typeof bridge.onResultWithUndo === 'function') {
+      bridge.onResultWithUndo(reqNum, okBool, msgStr, undoStr);
+    } else if (typeof bridge.onResult === 'function') {
+      bridge.onResult(reqNum, okBool, msgStr);
+    }
   } catch (err) {
     console.warn('JihoVoicePopupBridge.onResult failed:', err);
   }

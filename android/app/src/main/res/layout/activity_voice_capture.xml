@@ -196,6 +196,30 @@
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
+            <!-- Done Action Buttons (Inline Undo) -->
+            <LinearLayout
+                android:id="@+id/groupDoneActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVoiceUndo"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="방금 음성으로 저장된 기록 되돌리기"
+                    android:minHeight="52dp"
+                    android:text="↩️ 방금 기록 되돌리기"
+                    android:textColor="#DC2626"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="#FCA5A5"
+                    app:strokeWidth="1.5dp" />
+            </LinearLayout>
+
             <!-- Error Action Buttons -->
             <LinearLayout
                 android:id="@+id/groupErrorActions"

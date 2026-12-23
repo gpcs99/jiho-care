@@ -254,6 +254,38 @@ class UndoRegistryTest {
     }
 
     @Test
+    fun latestActivePending_returnsMostRecentPendingAndFallsBackWhenUndoneOrExpired() {
+        val storage = FakeUndoStorage()
+        val registry = UndoRegistry(storage)
+
+        assertNull(registry.latestActivePending(baseMs))
+
+        val first = registry.register(
+            source = UndoSource.WIDGET_BUTTON,
+            summary = "식사 (23:00)",
+            targets = listOf(UndoTarget(domain = UndoDomain.MEAL, recordId = 6201L)),
+            nowMs = baseMs
+        )!!
+        val second = registry.register(
+            source = UndoSource.WIDGET_BUTTON,
+            summary = "영양제 (23:00)",
+            targets = listOf(UndoTarget(domain = UndoDomain.MEAL, recordId = 6202L)),
+            nowMs = baseMs + 2_000L
+        )!!
+
+        // Most recent active pending entry is shown first on the widget Undo bar
+        assertEquals(second.undoToken, registry.latestActivePending(baseMs + 3_000L)?.undoToken)
+
+        // Undoing the second entry falls back to the still-active first entry
+        assertTrue(registry.tryClaimUndo(second.undoToken, baseMs + 3_500L) is UndoRegistry.ClaimResult.Claimed)
+        assertTrue(registry.markUndone(second.undoToken, baseMs + 3_600L))
+        assertEquals(first.undoToken, registry.latestActivePending(baseMs + 4_000L)?.undoToken)
+
+        // After the first entry expires, no active pending entry remains
+        assertNull(registry.latestActivePending(baseMs + UndoRegistry.UNDO_TIMEOUT_MS + 1L))
+    }
+
+    @Test
     fun parsesVoiceUndoPayloadJsonWithMultipleDomains() {
         val json = """
             {
