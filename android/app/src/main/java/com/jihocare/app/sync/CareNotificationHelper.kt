@@ -18,6 +18,8 @@ import com.jihocare.app.data.CarePrefs
 import com.jihocare.app.data.CareSummaryCalculator
 import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.ui.MainActivity
+import com.jihocare.app.widget.UndoRegistry
+import com.jihocare.app.widget.WidgetUndoNotificationHelper
 import java.util.Calendar
 import kotlin.math.abs
 
@@ -25,6 +27,10 @@ object CareNotificationHelper {
 
     const val CHANNEL_ALERTS = "jiho_care_alerts"
     const val CHANNEL_SYNC = "jiho_care_sync"
+    const val CHANNEL_UNDO = WidgetUndoNotificationHelper.CHANNEL_UNDO
+    // Notification ID ranges (non-overlapping):
+    // 1001: ongoing sync, 1101..1102: smart reminders, 2000+ (excluding 5000..5999): family events,
+    // 5000..5999: widget/voice 9-second Undo notifications (WidgetUndoNotificationHelper)
     const val NOTI_ID_SYNC = 1001
     const val NOTI_ID_REMINDER_SUPPLEMENT = 1101
     const val NOTI_ID_REMINDER_SLEEP = 1102
@@ -55,6 +61,7 @@ object CareNotificationHelper {
 
         nm.createNotificationChannel(alertChannel)
         nm.createNotificationChannel(syncChannel)
+        WidgetUndoNotificationHelper.ensureChannel(context)
     }
 
     fun buildSyncNotification(context: Context, state: CareBoardState): Notification {
@@ -169,7 +176,13 @@ object CareNotificationHelper {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .build()
 
-        val notiId = (event.id % Int.MAX_VALUE).toInt().coerceAtLeast(2000)
+        val rawId = (event.id % Int.MAX_VALUE).toInt().coerceAtLeast(2000)
+        val undoEnd = UndoRegistry.NOTI_ID_BASE + UndoRegistry.NOTI_ID_SPAN - 1
+        val notiId = if (rawId in UndoRegistry.NOTI_ID_BASE..undoEnd) {
+            rawId + UndoRegistry.NOTI_ID_SPAN
+        } else {
+            rawId
+        }
         NotificationManagerCompat.from(context).notify(notiId, notification)
     }
 

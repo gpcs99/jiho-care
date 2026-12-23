@@ -111,9 +111,11 @@ export function recordDaycareAt(isDropoff, options = {}) {
   const text = `${icon} ${label}`;
 
   let skipReason = null;
+  let lastEventId = null;
 
   return runBoardTransaction((state) => {
     skipReason = null;
+    lastEventId = null;
     if (!hasExplicitTime && Boolean(state.isAtDaycare) === Boolean(isDropoff)) {
       skipReason = isDropoff ? 'already_dropoff' : 'already_pickup';
       return null;
@@ -128,11 +130,13 @@ export function recordDaycareAt(isDropoff, options = {}) {
       { id: entryId, text, who, time, dateKey },
       ...(state.logs || [])
     ]).slice(0, MAX_LOGS);
+    const evt = buildCareEvent('daycare', text, `${timeLabel} · ${role}`, role);
+    lastEventId = evt.id;
 
     return {
       ...computeStatusFromLogs(nextLogs, todayKey),
       logs: nextLogs,
-      lastEvent: buildCareEvent('daycare', text, `${timeLabel} · ${role}`, role)
+      lastEvent: evt
     };
   }).then((res) => {
     if (!res && skipReason && !options.silentToast) {
@@ -144,6 +148,13 @@ export function recordDaycareAt(isDropoff, options = {}) {
         showToast('이미 하원 상태예요', { type: 'info', durationMs: 3000 });
       }
       return null;
+    }
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'daycare',
+        recordId: entryId,
+        eventId: lastEventId || entryId
+      });
     }
     if (res && !options.silentToast) {
       showToast(`${text} (${timeLabel})`, {
@@ -170,10 +181,12 @@ export function recordOutingAt(isStart, customMemo = '', options = {}) {
 
   let skipReason = null;
   let recordedText = '';
+  let lastEventId = null;
 
   return runBoardTransaction((state) => {
     skipReason = null;
     recordedText = '';
+    lastEventId = null;
 
     if (isStart) {
       if (!hasExplicitTime && state.isOuting && !inputMemo) {
@@ -203,11 +216,13 @@ export function recordOutingAt(isStart, customMemo = '', options = {}) {
       { id: entryId, text: recordedText, who, time, dateKey },
       ...(state.logs || [])
     ]).slice(0, MAX_LOGS);
+    const evt = buildCareEvent('daycare', recordedText, `${timeLabel} · ${role}`, role);
+    lastEventId = evt.id;
 
     return {
       ...computeStatusFromLogs(nextLogs, todayKey),
       logs: nextLogs,
-      lastEvent: buildCareEvent('daycare', recordedText, `${timeLabel} · ${role}`, role)
+      lastEvent: evt
     };
   }).then((res) => {
     if (!res && skipReason && !options.silentToast) {
@@ -219,6 +234,13 @@ export function recordOutingAt(isStart, customMemo = '', options = {}) {
         showToast('현재 외출 중이 아니에요', { type: 'info', durationMs: 3000 });
       }
       return null;
+    }
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'daycare',
+        recordId: entryId,
+        eventId: lastEventId || entryId
+      });
     }
     if (res && !options.silentToast) {
       showToast(`${recordedText} (${timeLabel})`, {

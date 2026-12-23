@@ -165,4 +165,40 @@ class PendingWriteQueueTest {
         assertEquals(45 * 60_000L, wokeTwice.sleepLogs.first().durationMs)
         assertEquals("오전 11:04", wokeTwice.sleepLogs.first().endStr)
     }
+
+    @Test
+    fun removesQueuedWritesByEventIdWithoutAffectingOtherEntries() {
+        val writes = listOf(
+            PendingCareWrite(
+                clientEventId = 301L,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "식사",
+                icon = "🍚",
+                timeMs = baseMs,
+                timeStr = "오후 9:00",
+                dateKey = "2026-12-23",
+                who = "아빠"
+            ),
+            PendingCareWrite(
+                clientEventId = 302L,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "영양제",
+                icon = "🌿",
+                timeMs = baseMs + 2_000L,
+                timeStr = "오후 9:00",
+                dateKey = "2026-12-23",
+                who = "아빠"
+            )
+        )
+
+        val afterSingle = PendingWriteQueue.removeByEventId(writes, 301L)
+        assertEquals(1, afterSingle.size)
+        assertEquals(302L, afterSingle.first().clientEventId)
+
+        val afterMissing = PendingWriteQueue.removeByEventId(afterSingle, 999L)
+        assertEquals(1, afterMissing.size)
+
+        val afterBatch = PendingWriteQueue.removeByEventIds(writes, setOf(301L, 302L))
+        assertTrue(afterBatch.isEmpty())
+    }
 }

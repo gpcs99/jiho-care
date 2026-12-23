@@ -70,6 +70,13 @@ class CarePrefs(context: Context) {
         return false
     }
 
+    fun clearWidgetActionDebounce() {
+        prefs.edit()
+            .remove(KEY_LAST_WIDGET_ACTION)
+            .remove(KEY_LAST_WIDGET_ACTION_AT)
+            .apply()
+    }
+
     fun saveCachedState(state: CareBoardState) {
         val json = JSONObject().apply {
             put("isAtDaycare", state.isAtDaycare)
@@ -292,14 +299,38 @@ class CarePrefs(context: Context) {
         }
     }
 
-    fun removePendingWrite(clientEventId: Long) {
+    fun removePendingWrite(clientEventId: Long): Boolean {
         synchronized(queueLock) {
-            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return false
             val parsed = PendingWriteQueue.fromJson(raw)
-            val remaining = parsed.filterNot { it.clientEventId == clientEventId }
+            val remaining = PendingWriteQueue.removeByEventId(parsed, clientEventId)
             if (remaining.size != parsed.size) {
-                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(remaining)).apply()
+                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(remaining)).commit()
+                return true
             }
+            return false
+        }
+    }
+
+    fun removePendingWrites(clientEventIds: Set<Long>): Int {
+        if (clientEventIds.isEmpty()) return 0
+        synchronized(queueLock) {
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return 0
+            val parsed = PendingWriteQueue.fromJson(raw)
+            val remaining = PendingWriteQueue.removeByEventIds(parsed, clientEventIds)
+            val removed = parsed.size - remaining.size
+            if (removed > 0) {
+                prefs.edit().putString(KEY_PENDING_WRITE_QUEUE, PendingWriteQueue.toJson(remaining)).commit()
+            }
+            return removed
+        }
+    }
+
+    fun containsPendingWrite(clientEventId: Long): Boolean {
+        if (clientEventId <= 0L) return false
+        synchronized(queueLock) {
+            val raw = prefs.getString(KEY_PENDING_WRITE_QUEUE, null) ?: return false
+            return PendingWriteQueue.fromJson(raw).any { it.clientEventId == clientEventId }
         }
     }
 
@@ -326,7 +357,14 @@ class CarePrefs(context: Context) {
     companion object {
         private val queueLock = Any()
         private const val PREFS_NAME = "jiho_care_prefs"
+        private const val UNDO_PREFS_NAME = "jiho_care_undo_prefs"
+        const val KEY_UNDO_LEDGER = "undo_ledger_entries"
+        const val KEY_UNDO_SEQUENCE = "undo_ledger_sequence"
         private const val KEY_ROLE = "my_role"
+
+        fun getUndoPreferences(context: Context): android.content.SharedPreferences {
+            return context.applicationContext.getSharedPreferences(UNDO_PREFS_NAME, Context.MODE_PRIVATE)
+        }
         private const val KEY_WEB_URL = "web_url"
         private const val KEY_IALIMI_ENABLED = "ialimi_enabled"
         private const val KEY_CHILD_NAME = "child_name"

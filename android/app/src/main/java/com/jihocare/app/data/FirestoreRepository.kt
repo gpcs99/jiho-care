@@ -8,6 +8,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.jihocare.app.widget.UndoDomain
+import com.jihocare.app.widget.UndoTarget
 import kotlinx.coroutines.tasks.await
 
 object FirestoreRepository {
@@ -71,7 +73,23 @@ object FirestoreRepository {
     data class ActionResult(
         val success: Boolean,
         val toastMessage: String,
+        val updatedState: CareBoardState? = null,
+        val mutated: Boolean = success,
+        val prevSleepState: SleepState? = null
+    )
+
+    data class RollbackResult(
+        val rolledBackCount: Int,
+        val skippedCount: Int,
         val updatedState: CareBoardState? = null
+    )
+
+    internal data class RollbackComputation(
+        val nextState: CareBoardState,
+        val nextChecklist: List<Map<String, Any?>>,
+        val changedFields: Set<String>,
+        val rolledBackCount: Int,
+        val skippedCount: Int
     )
 
     suspend fun toggleSleep(context: Context, role: String): ActionResult {
@@ -166,7 +184,11 @@ object FirestoreRepository {
         val ref = docRef(context)
 
         var resultMessage = ""
+        var didMutate = false
+        var capturedPrevSleep: SleepState? = null
         val updatedState = db.runTransaction { tx ->
+            didMutate = false
+            capturedPrevSleep = null
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
@@ -177,6 +199,7 @@ object FirestoreRepository {
                     resultMessage = "이미 수면 중으로 기록되어 있어요"
                     return@runTransaction current
                 }
+                capturedPrevSleep = current.sleepState
                 val newSleepState = SleepState(isSleeping = true, startTime = timeMs, startStr = timeStr)
                 val event = CareEvent(
                     id = eventId,
@@ -195,6 +218,7 @@ object FirestoreRepository {
                 } else {
                     tx.set(ref, updates, SetOptions.merge())
                 }
+                didMutate = true
                 resultMessage = "🌙 수면 시작 기록! ($timeStr)"
                 current.copy(sleepState = newSleepState, lastEvent = event)
             } else {
@@ -204,6 +228,7 @@ object FirestoreRepository {
                     resultMessage = "이미 기상 상태로 기록되어 있어요"
                     return@runTransaction current
                 }
+                capturedPrevSleep = current.sleepState
                 val startMs = current.sleepState.startTime ?: timeMs
                 val startStr = current.sleepState.startStr.ifBlank { timeStr }
                 val durationMs = (timeMs - startMs).coerceAtLeast(0L)
@@ -240,6 +265,7 @@ object FirestoreRepository {
                 } else {
                     tx.set(ref, updates, SetOptions.merge())
                 }
+                didMutate = true
                 resultMessage = "☀️ 기상 기록! ($durationStr)"
                 current.copy(
                     sleepState = clearedSleep,
@@ -250,7 +276,13 @@ object FirestoreRepository {
         }.await()
 
         CarePrefs(context).saveCachedState(updatedState)
-        return ActionResult(true, resultMessage, updatedState)
+        return ActionResult(
+            success = true,
+            toastMessage = resultMessage,
+            updatedState = updatedState,
+            mutated = didMutate,
+            prevSleepState = capturedPrevSleep
+        )
     }
 
     suspend fun recordMeal(
@@ -267,7 +299,9 @@ object FirestoreRepository {
         val db = ensureInitialized(context)
         val ref = docRef(context)
 
+        var didMutate = false
         val updatedState = db.runTransaction { tx ->
+            didMutate = false
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
@@ -304,11 +338,12 @@ object FirestoreRepository {
             } else {
                 tx.set(ref, updates, SetOptions.merge())
             }
+            didMutate = true
             current.copy(mealLogs = newMealLogs, lastEvent = event)
         }.await()
 
         CarePrefs(context).saveCachedState(updatedState)
-        return ActionResult(true, "$icon $category 기록 완료! ($timeStr)", updatedState)
+        return ActionResult(true, "$icon $category 기록 완료! ($timeStr)", updatedState, mutated = didMutate)
     }
 
     suspend fun recordBowel(
@@ -325,7 +360,9 @@ object FirestoreRepository {
         val db = ensureInitialized(context)
         val ref = docRef(context)
 
+        var didMutate = false
         val updatedState = db.runTransaction { tx ->
+            didMutate = false
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
@@ -364,11 +401,12 @@ object FirestoreRepository {
             } else {
                 tx.set(ref, updates, SetOptions.merge())
             }
+            didMutate = true
             current.copy(healthLogs = newHealthLogs, lastEvent = event)
         }.await()
 
         CarePrefs(context).saveCachedState(updatedState)
-        return ActionResult(true, "$icon $subtype 기록 완료! ($timeStr)", updatedState)
+        return ActionResult(true, "$icon $subtype 기록 완료! ($timeStr)", updatedState, mutated = didMutate)
     }
 
     suspend fun recordCondition(
@@ -385,7 +423,9 @@ object FirestoreRepository {
         val db = ensureInitialized(context)
         val ref = docRef(context)
 
+        var didMutate = false
         val updatedState = db.runTransaction { tx ->
+            didMutate = false
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
@@ -424,11 +464,12 @@ object FirestoreRepository {
             } else {
                 tx.set(ref, updates, SetOptions.merge())
             }
+            didMutate = true
             current.copy(healthLogs = newHealthLogs, lastEvent = event)
         }.await()
 
         CarePrefs(context).saveCachedState(updatedState)
-        return ActionResult(true, "$icon $tag 기록 완료! ($timeStr)", updatedState)
+        return ActionResult(true, "$icon $tag 기록 완료! ($timeStr)", updatedState, mutated = didMutate)
     }
 
     suspend fun recordFeverMed(
@@ -446,7 +487,9 @@ object FirestoreRepository {
         val ref = docRef(context)
         val medName = FeverMedCalculator.medNameFor(medGroup)
 
+        var didMutate = false
         val updatedState = db.runTransaction { tx ->
+            didMutate = false
             val snap = tx.get(ref)
             val current = parseSnapshot(snap)
 
@@ -488,12 +531,307 @@ object FirestoreRepository {
             } else {
                 tx.set(ref, updates, SetOptions.merge())
             }
+            didMutate = true
             current.copy(healthLogs = newHealthLogs, lastEvent = event)
         }.await()
 
         CarePrefs(context).saveCachedState(updatedState)
-        return ActionResult(true, "💊 $medName 기록 완료! ($timeStr)", updatedState)
+        return ActionResult(true, "💊 $medName 기록 완료! ($timeStr)", updatedState, mutated = didMutate)
     }
+
+    suspend fun rollbackUndoTargets(
+        context: Context,
+        targets: List<UndoTarget>,
+        todayKey: String = TimeUtils.getTodayKey()
+    ): RollbackResult {
+        if (targets.isEmpty()) return RollbackResult(0, 0, null)
+
+        val db = ensureInitialized(context)
+        val ref = docRef(context)
+
+        var rolledBackCount = 0
+        var skippedCount = 0
+        var docExisted = false
+
+        val updatedState = db.runTransaction { tx ->
+            rolledBackCount = 0
+            skippedCount = 0
+            docExisted = false
+
+            val snap = tx.get(ref)
+            if (!snap.exists()) {
+                skippedCount = targets.size
+                return@runTransaction CareBoardState()
+            }
+            docExisted = true
+
+            val current = parseSnapshot(snap)
+            val rawChecklist = parseRawChecklist(snap.data?.get("checklist"))
+            val comp = computeUndoRollback(
+                current = current,
+                rawChecklist = rawChecklist,
+                targets = targets,
+                todayKey = todayKey
+            )
+
+            rolledBackCount = comp.rolledBackCount
+            skippedCount = comp.skippedCount
+
+            if (comp.rolledBackCount == 0 || comp.changedFields.isEmpty()) {
+                return@runTransaction current
+            }
+
+            val updates = mutableMapOf<String, Any?>()
+            if ("mealLogs" in comp.changedFields) {
+                updates["mealLogs"] = comp.nextState.mealLogs.map { mealLogToMap(it) }
+            }
+            if ("healthLogs" in comp.changedFields) {
+                updates["healthLogs"] = comp.nextState.healthLogs.map { healthLogToMap(it) }
+            }
+            if ("sleepLogs" in comp.changedFields) {
+                updates["sleepLogs"] = comp.nextState.sleepLogs.map { sleepLogToMap(it) }
+            }
+            if ("sleepState" in comp.changedFields) {
+                updates["sleepState"] = sleepStateToMap(comp.nextState.sleepState)
+            }
+            if ("logs" in comp.changedFields) {
+                updates["logs"] = comp.nextState.logs.map { actionLogToMap(it) }
+            }
+            if ("status" in comp.changedFields) {
+                updates["isAtDaycare"] = comp.nextState.isAtDaycare
+                updates["isOuting"] = comp.nextState.isOuting
+                updates["outingMemo"] = comp.nextState.outingMemo
+                updates["currentStatus"] = comp.nextState.currentStatus
+                updates["currentStatusSub"] = comp.nextState.currentStatusSub
+            }
+            if ("checklist" in comp.changedFields) {
+                updates["checklist"] = comp.nextChecklist
+            }
+            if ("lastEvent" in comp.changedFields) {
+                updates["lastEvent"] = comp.nextState.lastEvent?.let { eventToMap(it) }
+            }
+
+            if (updates.isNotEmpty()) {
+                tx.update(ref, updates)
+            }
+            comp.nextState
+        }.await()
+
+        val finalState = if (docExisted) {
+            CarePrefs(context).saveCachedState(updatedState)
+            updatedState
+        } else {
+            null
+        }
+        return RollbackResult(
+            rolledBackCount = rolledBackCount,
+            skippedCount = skippedCount,
+            updatedState = finalState
+        )
+    }
+
+    internal fun computeUndoRollback(
+        current: CareBoardState,
+        rawChecklist: List<Map<String, Any?>> = emptyList(),
+        targets: List<UndoTarget>,
+        todayKey: String = TimeUtils.getTodayKey()
+    ): RollbackComputation {
+        var mealLogs = current.mealLogs
+        var healthLogs = current.healthLogs
+        var sleepLogs = current.sleepLogs
+        var sleepState = current.sleepState
+        var logs = current.logs
+        var isAtDaycare = current.isAtDaycare
+        var isOuting = current.isOuting
+        var outingMemo = current.outingMemo
+        var currentStatus = current.currentStatus
+        var currentStatusSub = current.currentStatusSub
+        var lastEvent = current.lastEvent
+        var checklist = rawChecklist
+
+        val changedFields = mutableSetOf<String>()
+        val rolledBackEventIds = mutableSetOf<Long>()
+        var rolledBackCount = 0
+        var skippedCount = 0
+
+        // Unwind in reverse order so chained multi-action voice operations roll back cleanly
+        for (target in targets.asReversed()) {
+            when (target.domain) {
+                UndoDomain.MEAL -> {
+                    val next = mealLogs.filterNot { it.id == target.recordId }
+                    if (next.size < mealLogs.size) {
+                        mealLogs = next
+                        changedFields.add("mealLogs")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.HEALTH -> {
+                    val next = healthLogs.filterNot { it.id == target.recordId }
+                    if (next.size < healthLogs.size) {
+                        healthLogs = next
+                        changedFields.add("healthLogs")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.SLEEP_START -> {
+                    if (sleepState.isSleeping && sleepState.startTime == target.recordId) {
+                        sleepState = target.prevSleepState ?: SleepState(
+                            isSleeping = false,
+                            startTime = null,
+                            startStr = ""
+                        )
+                        changedFields.add("sleepState")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.SLEEP_END -> {
+                    val removed = sleepLogs.firstOrNull { it.id == target.recordId }
+                    if (!sleepState.isSleeping && removed != null) {
+                        sleepLogs = sleepLogs.filterNot { it.id == target.recordId }
+                        sleepState = target.prevSleepState ?: SleepState(
+                            isSleeping = true,
+                            startTime = removed.startTime,
+                            startStr = removed.startStr
+                        )
+                        changedFields.add("sleepLogs")
+                        changedFields.add("sleepState")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.SLEEP_RANGE -> {
+                    val next = sleepLogs.filterNot { it.id == target.recordId }
+                    if (next.size < sleepLogs.size) {
+                        sleepLogs = next
+                        changedFields.add("sleepLogs")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.DAYCARE -> {
+                    val next = logs.filterNot { it.id == target.recordId }
+                    if (next.size < logs.size) {
+                        logs = next
+                        val sortedToday = logs
+                            .filter { it.dateKey == todayKey }
+                            .sortedWith(
+                                compareByDescending<ActionLog> { TimeUtils.parseMinutesOfDay(it.time) ?: -1 }
+                                    .thenByDescending { it.id }
+                            )
+                        if (sortedToday.isEmpty()) {
+                            currentStatus = "아직 오늘 기록이 없어요"
+                            currentStatusSub = "아래 버튼을 누르면 가족 모두에게 바로 표시됩니다."
+                            isAtDaycare = false
+                            isOuting = false
+                            outingMemo = ""
+                        } else {
+                            val latest = sortedToday.first()
+                            val latestDaycare = sortedToday.firstOrNull {
+                                it.text.contains("등원") || it.text.contains("하원")
+                            }
+                            isAtDaycare = latestDaycare?.text?.contains("등원") == true
+
+                            val latestOuting = sortedToday.firstOrNull {
+                                it.text.contains("외출") || it.text.contains("집 도착")
+                            }
+                            isOuting = latestOuting?.text?.contains("외출 중") == true
+                            outingMemo = if (isOuting && latestOuting != null) {
+                                OUTING_MEMO_REGEX.find(latestOuting.text)?.groupValues?.getOrNull(1).orEmpty()
+                            } else {
+                                ""
+                            }
+                            currentStatus = latest.text
+                            currentStatusSub = "${latest.time} · ${latest.who}님이 확인함"
+                        }
+                        changedFields.add("logs")
+                        changedFields.add("status")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                UndoDomain.CHECKLIST -> {
+                    val next = checklist.filterNot { item ->
+                        (item["id"] as? Number)?.toLong() == target.recordId
+                    }
+                    if (next.size < checklist.size) {
+                        checklist = next
+                        changedFields.add("checklist")
+                        rolledBackCount++
+                        rolledBackEventIds.add(target.recordId)
+                        rolledBackEventIds.add(target.eventId)
+                    } else {
+                        skippedCount++
+                    }
+                }
+                else -> {
+                    skippedCount++
+                }
+            }
+        }
+
+        if (rolledBackCount > 0 && lastEvent != null && lastEvent.id in rolledBackEventIds) {
+            lastEvent = null
+            changedFields.add("lastEvent")
+        }
+
+        val nextState = current.copy(
+            isAtDaycare = isAtDaycare,
+            isOuting = isOuting,
+            outingMemo = outingMemo,
+            currentStatus = currentStatus,
+            currentStatusSub = currentStatusSub,
+            sleepState = sleepState,
+            sleepLogs = sleepLogs,
+            mealLogs = mealLogs,
+            healthLogs = healthLogs,
+            logs = logs,
+            lastEvent = lastEvent
+        )
+
+        return RollbackComputation(
+            nextState = nextState,
+            nextChecklist = checklist,
+            changedFields = changedFields,
+            rolledBackCount = rolledBackCount,
+            skippedCount = skippedCount
+        )
+    }
+
+    private fun parseRawChecklist(raw: Any?): List<Map<String, Any?>> {
+        val list = raw as? List<*> ?: return emptyList()
+        return list.mapNotNull { item ->
+            val map = item as? Map<*, *> ?: return@mapNotNull null
+            val typed = linkedMapOf<String, Any?>()
+            for ((k, v) in map) {
+                val key = k as? String ?: continue
+                typed[key] = v
+            }
+            typed
+        }
+    }
+
+    private val OUTING_MEMO_REGEX = Regex("\\(([^)]+)\\)")
 
     suspend fun recordIalimiDaycare(
         context: Context,

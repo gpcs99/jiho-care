@@ -71,6 +71,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".widget.WidgetUndoReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".sync.BootReceiver"
             android:exported="true">
             <intent-filter>

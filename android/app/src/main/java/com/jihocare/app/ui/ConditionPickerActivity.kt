@@ -30,6 +30,10 @@ import com.jihocare.app.sync.CareNotificationHelper
 import com.jihocare.app.sync.PendingWriteSyncWorker
 import com.jihocare.app.widget.JihoWidgetProvider
 import com.jihocare.app.widget.PickerMode
+import com.jihocare.app.widget.UndoDomain
+import com.jihocare.app.widget.UndoSource
+import com.jihocare.app.widget.UndoTarget
+import com.jihocare.app.widget.WidgetUndoNotificationHelper
 import com.jihocare.app.widget.resolvePickerMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -391,6 +395,9 @@ class ConditionPickerActivity : AppCompatActivity() {
                     val effective = prefs.loadEffectiveState()
                     JihoWidgetProvider.updateAllWidgets(appContext, effective)
                     CareNotificationHelper.updateSyncNotification(appContext, effective)
+                    if (res.mutated) {
+                        showUndoNotificationForWrite(appContext, pendingWrite)
+                    }
                     withContext(Dispatchers.Main) {
                         inFlight.compareAndSet(myFlight, null)
                         Toast.makeText(appContext, res.toastMessage, Toast.LENGTH_SHORT).show()
@@ -496,6 +503,7 @@ class ConditionPickerActivity : AppCompatActivity() {
         JihoWidgetProvider.updateAllWidgets(appContext, optimistic)
         CareNotificationHelper.updateSyncNotification(appContext, optimistic)
         PendingWriteSyncWorker.enqueue(appContext)
+        showUndoNotificationForWrite(appContext, write)
         withContext(Dispatchers.Main) {
             inFlight.compareAndSet(myFlight, null)
             Toast.makeText(appContext, OFFLINE_QUEUED_MESSAGE, Toast.LENGTH_SHORT).show()
@@ -505,6 +513,37 @@ class ConditionPickerActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showUndoNotificationForWrite(
+        appContext: android.content.Context,
+        write: PendingCareWrite
+    ) {
+        val domain = when (write.actionType) {
+            PendingWriteQueue.TYPE_MEAL -> UndoDomain.MEAL
+            PendingWriteQueue.TYPE_FEVER_MED,
+            PendingWriteQueue.TYPE_BOWEL,
+            PendingWriteQueue.TYPE_CONDITION -> UndoDomain.HEALTH
+            else -> return
+        }
+        val label = if (write.actionType == PendingWriteQueue.TYPE_FEVER_MED) {
+            FeverMedCalculator.medNameFor(write.primaryValue)
+        } else {
+            write.primaryValue.ifBlank { "돌봄" }
+        }
+        val compactTime = TimeUtils.toCompact24Hour(write.timeStr)
+        val summary = if (compactTime.isNotBlank()) "$label ($compactTime)" else label
+        val target = UndoTarget(
+            domain = domain,
+            recordId = write.clientEventId,
+            eventId = write.clientEventId
+        )
+        WidgetUndoNotificationHelper.showUndoNotification(
+            context = appContext,
+            source = UndoSource.QUICK_PICKER,
+            summary = summary,
+            targets = listOf(target)
+        )
     }
 
     private fun restoreAfterFailure() {

@@ -61,6 +61,22 @@ object PendingWriteQueue {
         return pruneAndCap(pruned + newWrite, nowMs, maxSize, ttlMs)
     }
 
+    fun removeByEventId(
+        writes: List<PendingCareWrite>,
+        eventId: Long
+    ): List<PendingCareWrite> {
+        if (eventId <= 0L) return writes
+        return writes.filterNot { it.clientEventId == eventId }
+    }
+
+    fun removeByEventIds(
+        writes: List<PendingCareWrite>,
+        eventIds: Set<Long>
+    ): List<PendingCareWrite> {
+        if (eventIds.isEmpty()) return writes
+        return writes.filterNot { it.clientEventId in eventIds }
+    }
+
     fun toJson(writes: List<PendingCareWrite>): String {
         val arr = JSONArray()
         for (item in writes) {

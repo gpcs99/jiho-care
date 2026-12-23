@@ -108,7 +108,16 @@ export function addChecklistEntry(rawText, options = {}) {
 
   return runBoardTransaction((state) => ({
     checklist: [newItem, ...(state.checklist || [])]
-  }));
+  })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'checklist',
+        recordId: newItem.id,
+        eventId: newItem.id
+      });
+    }
+    return res;
+  });
 }
 
 export function addChecklistItem(e) {

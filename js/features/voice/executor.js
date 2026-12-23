@@ -193,26 +193,30 @@ function normalizeGeminiAction(act, nowMs) {
 }
 
 async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
-  if (!sleepCmd) return { committed: false, feedbackShown: false, feedbackMessage: '' };
+  if (!sleepCmd) return { committed: false, feedbackShown: false, feedbackMessage: '', undoEntry: null };
   if (sleepCmd.kind === 'error') {
     if (!silentToast) {
       showToast(sleepCmd.message, { type: 'error', durationMs: 4500 });
     }
-    return { committed: false, feedbackShown: true, feedbackMessage: sleepCmd.message || '' };
+    return { committed: false, feedbackShown: true, feedbackMessage: sleepCmd.message || '', undoEntry: null };
   }
 
   let res = null;
   let label = '';
   let feedbackShown = false;
   let feedbackMessage = '';
+  let undoEntry = null;
+  const onUndoMeta = (meta) => {
+    if (meta) undoEntry = meta;
+  };
 
   if (sleepCmd.kind === 'start') {
     if (sleepCmd.hasExplicitTime) {
       label = appState.sleepState?.isSleeping ? '수면 시작 시간 수정' : '수면 시작';
-      res = await startSleepAt(sleepCmd.startMs, { whoSuffix, silentToast });
+      res = await startSleepAt(sleepCmd.startMs, { whoSuffix, silentToast, onUndoMeta });
     } else if (!appState.sleepState?.isSleeping) {
       label = '수면 시작';
-      res = await toggleSleep({ silentToast });
+      res = await toggleSleep({ silentToast, onUndoMeta });
     } else {
       feedbackMessage = `이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`;
       if (!silentToast) {
@@ -223,14 +227,14 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
   } else if (sleepCmd.kind === 'end') {
     if (sleepCmd.hasExplicitTime) {
       label = '수면 끝';
-      res = await endSleepAt(sleepCmd.endMs, { whoSuffix, silentToast });
+      res = await endSleepAt(sleepCmd.endMs, { whoSuffix, silentToast, onUndoMeta });
       if (!res) {
         feedbackShown = true;
         feedbackMessage = '진행 중인 수면이 없거나 기상 시간을 기록할 수 없어요.';
       }
     } else if (appState.sleepState?.isSleeping) {
       label = '수면 끝';
-      res = await toggleSleep({ silentToast });
+      res = await toggleSleep({ silentToast, onUndoMeta });
     } else {
       feedbackMessage = "진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.";
       if (!silentToast) {
@@ -240,14 +244,14 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
     }
   } else if (sleepCmd.kind === 'range') {
     label = '수면 구간 기록';
-    res = await recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix, silentToast });
+    res = await recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix, silentToast, onUndoMeta });
     if (!res) {
       feedbackShown = true;
       feedbackMessage = '수면 구간 시간이 올바르지 않아 기록하지 못했어요.';
     }
   } else if (sleepCmd.kind === 'toggle') {
     label = appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작';
-    res = await toggleSleep({ silentToast });
+    res = await toggleSleep({ silentToast, onUndoMeta });
   }
 
   return {
@@ -255,44 +259,75 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
     summary: label,
     shownOwnToast: Boolean(res) && !silentToast,
     feedbackShown,
-    feedbackMessage
+    feedbackMessage,
+    undoEntry: res && undoEntry ? { ...undoEntry, summary: label } : null
   };
 }
 
 async function executeHealthAction(act, { whoSuffix, silentToast }) {
+  let undoEntry = null;
   const healthOpts = {
     note: act.note || '',
     whoSuffix,
     silentToast,
+    onUndoMeta: (meta) => {
+      if (meta) undoEntry = meta;
+    },
     ...(act.timeMs ? { timeMs: act.timeMs } : {})
   };
 
   if (act.healthType === 'temp') {
     const res = await recordTemperature(act.tempC, healthOpts);
-    if (!res) return { committed: false, feedbackShown: true };
+    if (!res) return { committed: false, feedbackShown: true, undoEntry: null };
     const tempLabel = Number.isFinite(Number(act.tempC)) ? `${Number(act.tempC).toFixed(1)}℃` : '';
-    return { committed: true, summary: `체온 ${tempLabel}`.trim(), shownOwnToast: !silentToast, feedbackShown: false };
+    const summary = `체온 ${tempLabel}`.trim();
+    return {
+      committed: true,
+      summary,
+      shownOwnToast: !silentToast,
+      feedbackShown: false,
+      undoEntry: undoEntry ? { ...undoEntry, summary } : null
+    };
   }
 
   if (act.healthType === 'bowel') {
     const icon = act.icon || BOWEL_ICON_MAP[act.subtype] || '💩';
     const res = await recordBowel(act.subtype, icon, healthOpts);
-    return { committed: Boolean(res), summary: act.subtype, shownOwnToast: Boolean(res) && !silentToast, feedbackShown: false };
+    return {
+      committed: Boolean(res),
+      summary: act.subtype,
+      shownOwnToast: Boolean(res) && !silentToast,
+      feedbackShown: false,
+      undoEntry: res && undoEntry ? { ...undoEntry, summary: act.subtype } : null
+    };
   }
 
   if (act.healthType === 'condition') {
     const icon = act.icon || CONDITION_ICON_MAP[act.tag] || '🩺';
     const res = await recordCondition(act.tag, icon, healthOpts);
-    return { committed: Boolean(res), summary: act.tag, shownOwnToast: Boolean(res) && !silentToast, feedbackShown: false };
+    return {
+      committed: Boolean(res),
+      summary: act.tag,
+      shownOwnToast: Boolean(res) && !silentToast,
+      feedbackShown: false,
+      undoEntry: res && undoEntry ? { ...undoEntry, summary: act.tag } : null
+    };
   }
 
   if (act.healthType === 'fever_med') {
     const res = await recordFeverMed(act.medGroup, { ...healthOpts, dose: act.dose || '' });
     const medName = FEVER_MED_GROUPS[act.medGroup]?.name || '해열제';
-    return { committed: Boolean(res), summary: `해열제(${medName})`, shownOwnToast: Boolean(res) && !silentToast, feedbackShown: false };
+    const summary = `해열제(${medName})`;
+    return {
+      committed: Boolean(res),
+      summary,
+      shownOwnToast: Boolean(res) && !silentToast,
+      feedbackShown: false,
+      undoEntry: res && undoEntry ? { ...undoEntry, summary } : null
+    };
   }
 
-  return { committed: false, feedbackShown: false };
+  return { committed: false, feedbackShown: false, undoEntry: null };
 }
 
 export async function executeVoiceActions(actions, { whoSuffix, source, headless = false }) {
@@ -302,6 +337,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
   const silentToast = headless || isMultiAction;
 
   const committedSummaries = [];
+  const undoEntries = [];
   const feedbackMessages = [];
   let singleTxShownToast = false;
   let feedbackShown = false;
@@ -338,6 +374,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
       const outcome = await executeSleepAction(act.sleepCmd, { whoSuffix, silentToast });
       if (outcome.committed) {
         committedSummaries.push(outcome.summary);
+        if (outcome.undoEntry) undoEntries.push(outcome.undoEntry);
         if (outcome.shownOwnToast) singleTxShownToast = true;
       }
       if (outcome.feedbackShown) feedbackShown = true;
@@ -347,13 +384,19 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
 
     if (act.type === 'daycare') {
       const isDropoff = act.action === 'drop_off';
+      let undoMeta = null;
       const res = await recordDaycareAt(isDropoff, {
         timeMs: act.timeMs,
         whoSuffix,
-        silentToast
+        silentToast,
+        onUndoMeta: (meta) => {
+          if (meta) undoMeta = meta;
+        }
       });
       if (res) {
-        committedSummaries.push(isDropoff ? '등원' : '하원');
+        const label = isDropoff ? '등원' : '하원';
+        committedSummaries.push(label);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: label });
         if (!silentToast) singleTxShownToast = true;
       } else {
         if (!silentToast) feedbackShown = true;
@@ -364,13 +407,19 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
 
     if (act.type === 'outing') {
       const isStart = act.action === 'start';
+      let undoMeta = null;
       const res = await recordOutingAt(isStart, act.memo || '', {
         timeMs: act.timeMs,
         whoSuffix,
-        silentToast
+        silentToast,
+        onUndoMeta: (meta) => {
+          if (meta) undoMeta = meta;
+        }
       });
       if (res) {
-        committedSummaries.push(isStart ? '외출' : '외출 복귀');
+        const label = isStart ? '외출' : '외출 복귀';
+        committedSummaries.push(label);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: label });
         if (!silentToast) singleTxShownToast = true;
       } else {
         if (!silentToast) feedbackShown = true;
@@ -384,13 +433,18 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
       const timeStr = dt ? formatTimeFromDate(dt) : '';
       const dateKey = dt ? buildDateKey(dt) : undefined;
       const icon = act.icon || MEAL_ICON_MAP[act.category] || '🍚';
+      let undoMeta = null;
       const res = await recordMealWithNote(act.category, icon, act.note, timeStr, {
         dateKey,
         whoSuffix,
-        silentToast
+        silentToast,
+        onUndoMeta: (meta) => {
+          if (meta) undoMeta = meta;
+        }
       });
       if (res) {
         committedSummaries.push(`${act.category}(${act.summaryNote || act.note || '기록'})`);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: act.category });
         if (!silentToast) singleTxShownToast = true;
       }
       continue;
@@ -400,6 +454,7 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
       const outcome = await executeHealthAction(act, { whoSuffix, silentToast });
       if (outcome.committed) {
         committedSummaries.push(outcome.summary);
+        if (outcome.undoEntry) undoEntries.push(outcome.undoEntry);
         if (outcome.shownOwnToast) singleTxShownToast = true;
       }
       if (outcome.feedbackShown) {
@@ -412,9 +467,16 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
     }
 
     if (act.type === 'checklist' && act.text) {
-      const res = await addChecklistEntry(act.text, { whoSuffix });
+      let undoMeta = null;
+      const res = await addChecklistEntry(act.text, {
+        whoSuffix,
+        onUndoMeta: (meta) => {
+          if (meta) undoMeta = meta;
+        }
+      });
       if (res) {
         committedSummaries.push(`체크리스트: ${act.text}`);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: '체크리스트' });
         if (!isAi && !headless && act.localToast) {
           showToast(act.localToast, { type: 'success', durationMs: 4000 });
           singleTxShownToast = true;
@@ -443,12 +505,12 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
     }
   }
 
-  return { ok, committedSummaries, message };
+  return { ok, committedSummaries, message, undoEntries };
 }
 
 export function handleVoiceTranscript(rawText) {
   const intent = parseVoiceIntent(rawText);
-  if (!intent) return Promise.resolve({ ok: false, committedSummaries: [], message: '' });
+  if (!intent) return Promise.resolve({ ok: false, committedSummaries: [], message: '', undoEntries: [] });
   const normalized = normalizeLocalIntent(intent, rawText);
   return executeVoiceActions(normalized, { whoSuffix: '(음성)', source: 'local' });
 }

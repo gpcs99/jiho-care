@@ -103,20 +103,24 @@ export function startSleepAt(startMs, options = {}) {
 
   let adjustedFrom = null;
   let startedFresh = false;
+  let lastEventId = null;
 
   return runBoardTransaction((state) => {
     startedFresh = false;
     adjustedFrom = null;
+    lastEventId = null;
     const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
     if (!curSleep.isSleeping) {
       startedFresh = true;
+      const evt = buildCareEvent('sleep', '🌙 지호 수면 시작', `${startStr} · ${role}`, role);
+      lastEventId = evt.id;
       return {
         sleepState: {
           isSleeping: true,
           startTime: safeStartMs,
           startStr
         },
-        lastEvent: buildCareEvent('sleep', '🌙 지호 수면 시작', `${startStr} · ${role}`, role)
+        lastEvent: evt
       };
     }
 
@@ -133,6 +137,27 @@ export function startSleepAt(startMs, options = {}) {
     };
   }).then((res) => {
     if (!res) return res;
+    if (typeof options.onUndoMeta === 'function') {
+      if (startedFresh) {
+        options.onUndoMeta({
+          domain: 'sleep_start',
+          recordId: safeStartMs,
+          eventId: lastEventId || safeStartMs,
+          prevSleepState: { isSleeping: false, startTime: null, startStr: '' }
+        });
+      } else if (adjustedFrom) {
+        options.onUndoMeta({
+          domain: 'sleep_start',
+          recordId: safeStartMs,
+          eventId: safeStartMs,
+          prevSleepState: {
+            isSleeping: true,
+            startTime: adjustedFrom.prevStartTime ?? null,
+            startStr: adjustedFrom.prevStartStr || ''
+          }
+        });
+      }
+    }
     if (options.silentToast) return res;
     if (startedFresh) {
       showToast(`🌙 수면 시작 기록됨 (${startStr})`, {
@@ -165,11 +190,13 @@ export function endSleepAt(endMs, options = {}) {
   let rejectReason = null;
   let rejectMeta = null;
   let createdLog = null;
+  let lastEventId = null;
 
   return runBoardTransaction((state) => {
     rejectReason = null;
     rejectMeta = null;
     createdLog = null;
+    lastEventId = null;
     const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
     if (!curSleep.isSleeping) {
       rejectReason = 'not_sleeping';
@@ -198,11 +225,13 @@ export function endSleepAt(endMs, options = {}) {
       who
     };
     createdLog = newLog;
+    const evt = buildCareEvent('sleep', '☀️ 지호 기상', `${endStr} (${durationStr}) · ${role}`, role);
+    lastEventId = evt.id;
 
     return {
       sleepState: { isSleeping: false, startTime: null, startStr: '' },
       sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
-      lastEvent: buildCareEvent('sleep', '☀️ 지호 기상', `${endStr} (${durationStr}) · ${role}`, role)
+      lastEvent: evt
     };
   }).then((res) => {
     if (!res && rejectReason === 'not_sleeping') {
@@ -218,6 +247,18 @@ export function endSleepAt(endMs, options = {}) {
         durationMs: 5000
       });
       return null;
+    }
+    if (res && createdLog && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'sleep_end',
+        recordId: createdLog.id,
+        eventId: lastEventId || createdLog.id,
+        prevSleepState: {
+          isSleeping: true,
+          startTime: createdLog.startTime,
+          startStr: createdLog.startStr
+        }
+      });
     }
     if (res && createdLog && !options.silentToast) {
       showToast(`☀️ 기상 기록됨 (${endStr} · ${createdLog.durationStr})`, {
@@ -267,9 +308,11 @@ export function recordSleepRange(startMs, endMs, options = {}) {
   const logId = nextSleepTs();
 
   let overlapStartStr = null;
+  let lastEventId = null;
 
   return runBoardTransaction((state) => {
     overlapStartStr = null;
+    lastEventId = null;
     const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
     if (curSleep.isSleeping && curSleep.startTime && clampedEndMs > curSleep.startTime) {
       overlapStartStr = curSleep.startStr || formatTimeFromDate(new Date(curSleep.startTime));
@@ -287,10 +330,12 @@ export function recordSleepRange(startMs, endMs, options = {}) {
       dateKey,
       who
     };
+    const evt = buildCareEvent('sleep', '😴 지호 수면 기록', `${startStr} ~ ${endStr} (${durationStr}) · ${role}`, role);
+    lastEventId = evt.id;
 
     return {
       sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
-      lastEvent: buildCareEvent('sleep', '😴 지호 수면 기록', `${startStr} ~ ${endStr} (${durationStr}) · ${role}`, role)
+      lastEvent: evt
     };
   }).then((res) => {
     if (!res && overlapStartStr !== null) {
@@ -299,6 +344,13 @@ export function recordSleepRange(startMs, endMs, options = {}) {
         durationMs: 5000
       });
       return null;
+    }
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'sleep_range',
+        recordId: logId,
+        eventId: lastEventId || logId
+      });
     }
     if (res && !options.silentToast) {
       showToast(`😴 수면 기록됨 (${startStr} ~ ${endStr} · ${durationStr})`, {
@@ -318,16 +370,26 @@ export function toggleSleep(options = {}) {
   const dateKey = getTodayKey();
   const role = getCurrentRole();
 
+  let undoMeta = null;
+
   return runBoardTransaction((state) => {
+    undoMeta = null;
     const curSleep = state.sleepState || { isSleeping: false, startTime: null, startStr: '' };
     if (!curSleep.isSleeping) {
+      const evt = buildCareEvent('sleep', '🌙 지호 수면 시작', `${timeStr} · ${role}`, role);
+      undoMeta = {
+        domain: 'sleep_start',
+        recordId: nowMs,
+        eventId: evt.id,
+        prevSleepState: { isSleeping: false, startTime: null, startStr: '' }
+      };
       return {
         sleepState: {
           isSleeping: true,
           startTime: nowMs,
           startStr: timeStr
         },
-        lastEvent: buildCareEvent('sleep', '🌙 지호 수면 시작', `${timeStr} · ${role}`, role)
+        lastEvent: evt
       };
     }
 
@@ -347,14 +409,24 @@ export function toggleSleep(options = {}) {
       dateKey,
       who: role
     };
+    const evt = buildCareEvent('sleep', '☀️ 지호 기상', `${timeStr} (${durationStr}) · ${role}`, role);
+    undoMeta = {
+      domain: 'sleep_end',
+      recordId: nowMs,
+      eventId: evt.id,
+      prevSleepState: { isSleeping: true, startTime: startMs, startStr }
+    };
 
     return {
       sleepState: { isSleeping: false, startTime: null, startStr: '' },
       sleepLogs: sortSleepLogsDesc([newLog, ...(state.sleepLogs || [])]).slice(0, MAX_LOGS),
-      lastEvent: buildCareEvent('sleep', '☀️ 지호 기상', `${timeStr} (${durationStr}) · ${role}`, role)
+      lastEvent: evt
     };
   }).then((res) => {
     if (!res) return res;
+    if (undoMeta && typeof opts.onUndoMeta === 'function') {
+      opts.onUndoMeta(undoMeta);
+    }
     if (opts.silentToast) return res;
     if (res.sleepState?.isSleeping) {
       const targetStartTime = res.sleepState.startTime;

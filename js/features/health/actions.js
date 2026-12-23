@@ -128,6 +128,13 @@ export function recordTemperature(presetTempC = null, options = {}) {
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'health',
+        recordId: newEntry.id,
+        eventId: lastEvent.id
+      });
+    }
     if (res && !options.silentToast) {
       const toastLabel = isHighFever
         ? `🌡️ 발열 ${tempLabel}℃ 기록됨 (${timeLabel})`
@@ -187,6 +194,13 @@ export function recordFeverMed(medGroup, options = {}) {
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'health',
+        recordId: newEntry.id,
+        eventId: lastEvent.id
+      });
+    }
     if (res && !options.silentToast) {
       const doseSuffix = dose ? ` ${dose}` : '';
       showToast(`💊 ${meta.name}${doseSuffix} 기록됨 (${timeLabel})`, {
@@ -228,6 +242,13 @@ export function recordBowel(subtype, icon, options = {}) {
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'health',
+        recordId: newEntry.id,
+        eventId: lastEvent.id
+      });
+    }
     if (res && !options.silentToast) {
       showToast(`${icon} ${subtype} 기록됨 (${timeLabel})`, {
         type: 'success',
@@ -268,6 +289,13 @@ export function recordCondition(tag, icon, options = {}) {
     healthLogs: sortHealthLogsDesc([newEntry, ...(state.healthLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'health',
+        recordId: newEntry.id,
+        eventId: lastEvent.id
+      });
+    }
     if (res && !options.silentToast) {
       showToast(`${icon} ${tag} 기록됨 (${timeLabel})`, {
         type: 'success',

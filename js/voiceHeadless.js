@@ -18,12 +18,52 @@ function notifyReady() {
   }
 }
 
-function notifyResult(requestId, ok, summaryMessage) {
+function buildUndoPayloadJson(result) {
+  if (!result?.ok || !Array.isArray(result.undoEntries) || result.undoEntries.length === 0) {
+    return '';
+  }
+  const validEntries = result.undoEntries.filter(
+    item => item && typeof item.domain === 'string' && Number(item.recordId) > 0
+  );
+  if (validEntries.length === 0) return '';
+
+  const targets = validEntries.map((item) => {
+    const target = {
+      domain: item.domain,
+      recordId: Number(item.recordId),
+      eventId: Number(item.eventId) || Number(item.recordId)
+    };
+    if (item.prevSleepState && typeof item.prevSleepState === 'object') {
+      target.prevSleepState = {
+        isSleeping: Boolean(item.prevSleepState.isSleeping),
+        startTime: item.prevSleepState.startTime != null ? Number(item.prevSleepState.startTime) : null,
+        startStr: String(item.prevSleepState.startStr || '')
+      };
+    }
+    return target;
+  });
+
+  const firstSummary = String(validEntries[0]?.summary || '').trim();
+  const summary = targets.length === 1
+    ? (firstSummary || String(result.message || '음성 기록').trim())
+    : `${firstSummary || '음성 기록'} 외 ${targets.length - 1}건`;
+
   try {
-    window.JihoVoicePopupBridge?.onResult?.(
+    return JSON.stringify({ summary, targets });
+  } catch (_) {
+    return '';
+  }
+}
+
+function notifyResult(requestId, ok, summaryMessage, undoPayloadJson = '') {
+  try {
+    const bridge = window.JihoVoicePopupBridge;
+    if (!bridge || typeof bridge.onResult !== 'function') return;
+    bridge.onResult(
       Number(requestId) || 0,
       Boolean(ok),
-      String(summaryMessage || '')
+      String(summaryMessage || ''),
+      String(undoPayloadJson || '')
     );
   } catch (err) {
     console.warn('JihoVoicePopupBridge.onResult failed:', err);
@@ -128,10 +168,12 @@ window.__runHeadlessVoiceAudio = async (requestId, base64Audio, mimeType, role, 
     const result = await applyGeminiActions(actions, { headless: true });
     if (!isStillCurrent()) return;
 
+    const undoPayloadJson = buildUndoPayloadJson(result);
     notifyResult(
       numericReqId,
       Boolean(result?.ok),
-      result?.message || (result?.ok ? '기록이 완료되었어요.' : '기록할 내용을 찾지 못했어요.')
+      result?.message || (result?.ok ? '기록이 완료되었어요.' : '기록할 내용을 찾지 못했어요.'),
+      undoPayloadJson
     );
   } catch (err) {
     if (err?.name === 'AbortError' || !isStillCurrent()) {

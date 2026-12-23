@@ -36,6 +36,9 @@ import com.jihocare.app.data.NetworkUtils
 import com.jihocare.app.sync.CareNotificationHelper
 import com.jihocare.app.sync.WidgetRefreshWorker
 import com.jihocare.app.widget.JihoWidgetProvider
+import com.jihocare.app.widget.UndoJsonCodec
+import com.jihocare.app.widget.UndoSource
+import com.jihocare.app.widget.WidgetUndoNotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -548,6 +551,23 @@ class VoiceCaptureActivity : AppCompatActivity() {
         }
     }
 
+    private fun dispatchVoiceUndoNotificationAsync(
+        undoPayloadJson: String?,
+        fallbackSummary: String
+    ) {
+        val payload = UndoJsonCodec.parseVoiceUndoPayload(undoPayloadJson, fallbackSummary) ?: return
+        val appContext = applicationContext
+        val appScope = (application as JihoCareApplication).appScope
+        appScope.launch {
+            WidgetUndoNotificationHelper.showUndoNotification(
+                context = appContext,
+                source = UndoSource.VOICE_POPUP,
+                summary = payload.summary,
+                targets = payload.targets
+            )
+        }
+    }
+
     private fun cancelAllTimers() {
         mainHandler.removeCallbacks(preloadWebViewRunnable)
         mainHandler.removeCallbacks(engineReadyTimeoutRunnable)
@@ -571,6 +591,16 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onResult(requestId: Long, ok: Boolean, summaryMessage: String?) {
+            onResult(requestId, ok, summaryMessage, null)
+        }
+
+        @JavascriptInterface
+        fun onResult(
+            requestId: Long,
+            ok: Boolean,
+            summaryMessage: String?,
+            undoPayloadJson: String?
+        ) {
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 if (!analysisActive || requestId != currentRequestId) return@post
@@ -581,6 +611,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
 
                 val msg = summaryMessage?.trim().orEmpty()
                 if (ok) {
+                    dispatchVoiceUndoNotificationAsync(undoPayloadJson, msg)
                     syncWidgetsAndNotificationImmediately()
                     showDoneState(msg)
                 } else {

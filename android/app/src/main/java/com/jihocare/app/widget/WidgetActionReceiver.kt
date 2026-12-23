@@ -10,6 +10,7 @@ import com.jihocare.app.data.FirestoreRepository
 import com.jihocare.app.data.NetworkUtils
 import com.jihocare.app.data.PendingCareWrite
 import com.jihocare.app.data.PendingWriteQueue
+import com.jihocare.app.data.SleepState
 import com.jihocare.app.data.TimeUtils
 import com.jihocare.app.sync.CareNotificationHelper
 import com.jihocare.app.sync.PendingWriteFlusher
@@ -101,7 +102,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val timeStr = TimeUtils.getTimeStr(timeMs)
         val dateKey = TimeUtils.getTodayKey(timeMs)
 
-        val pendingWrite = buildPendingWrite(
+        val pendingSpec = buildPendingWrite(
             prefs = prefs,
             action = action,
             role = role,
@@ -110,9 +111,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
             timeStr = timeStr,
             dateKey = dateKey
         ) ?: return null
+        val pendingWrite = pendingSpec.write
 
         if (!NetworkUtils.isOnline(appContext)) {
-            return queueOfflineWrite(appContext, prefs, pendingWrite)
+            return queueOfflineWrite(appContext, prefs, pendingSpec)
         }
 
         return try {
@@ -123,24 +125,36 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 val effective = prefs.loadEffectiveState()
                 JihoWidgetProvider.updateAllWidgets(appContext, effective)
                 CareNotificationHelper.updateSyncNotification(appContext, effective)
+                if (res.mutated) {
+                    showUndoNotificationForWrite(
+                        appContext = appContext,
+                        write = pendingWrite,
+                        prevSleepState = res.prevSleepState ?: pendingSpec.prevSleepState
+                    )
+                }
                 res.toastMessage
             } else {
                 res.toastMessage.ifBlank { "기록 저장 실패 (다시 시도해 주세요)" }
             }
         } catch (e: TimeoutCancellationException) {
             Log.w(TAG, "Widget write timed out; deferring to offline queue: $action", e)
-            queueOfflineWrite(appContext, prefs, pendingWrite)
+            queueOfflineWrite(appContext, prefs, pendingSpec)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (NetworkUtils.isRetryableNetworkFailure(e)) {
                 Log.w(TAG, "Widget write deferred to offline queue: $action", e)
-                queueOfflineWrite(appContext, prefs, pendingWrite)
+                queueOfflineWrite(appContext, prefs, pendingSpec)
             } else {
                 throw e
             }
         }
     }
+
+    private data class PendingWriteSpec(
+        val write: PendingCareWrite,
+        val prevSleepState: SleepState? = null
+    )
 
     private fun buildPendingWrite(
         prefs: CarePrefs,
@@ -150,87 +164,104 @@ class WidgetActionReceiver : BroadcastReceiver() {
         timeMs: Long,
         timeStr: String,
         dateKey: String
-    ): PendingCareWrite? = when (action) {
+    ): PendingWriteSpec? = when (action) {
         ACTION_TOGGLE_SLEEP -> {
-            val currentlySleeping = prefs.loadEffectiveState().sleepState.isSleeping
+            val currentSleep = prefs.loadEffectiveState().sleepState
+            PendingWriteSpec(
+                write = PendingCareWrite(
+                    clientEventId = eventId,
+                    actionType = if (currentSleep.isSleeping) PendingWriteQueue.TYPE_SLEEP_END else PendingWriteQueue.TYPE_SLEEP_START,
+                    timeMs = timeMs,
+                    timeStr = timeStr,
+                    dateKey = dateKey,
+                    who = role
+                ),
+                prevSleepState = currentSleep
+            )
+        }
+        ACTION_RECORD_MEAL -> PendingWriteSpec(
             PendingCareWrite(
                 clientEventId = eventId,
-                actionType = if (currentlySleeping) PendingWriteQueue.TYPE_SLEEP_END else PendingWriteQueue.TYPE_SLEEP_START,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "식사",
+                icon = "🍚",
                 timeMs = timeMs,
                 timeStr = timeStr,
                 dateKey = dateKey,
                 who = role
             )
-        }
-        ACTION_RECORD_MEAL -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_MEAL,
-            primaryValue = "식사",
-            icon = "🍚",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
         )
-        ACTION_RECORD_SNACK -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_MEAL,
-            primaryValue = "간식·기타",
-            icon = "🍪",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_SNACK -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "간식·기타",
+                icon = "🍪",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
-        ACTION_RECORD_MILK -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_MEAL,
-            primaryValue = "우유",
-            icon = "🍼",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_MILK -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "우유",
+                icon = "🍼",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
-        ACTION_RECORD_SUPPLEMENT -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_MEAL,
-            primaryValue = "영양제",
-            icon = "🌿",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_SUPPLEMENT -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_MEAL,
+                primaryValue = "영양제",
+                icon = "🌿",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
-        ACTION_RECORD_BOWEL_STOOL -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_BOWEL,
-            primaryValue = "대변",
-            icon = "💩",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_BOWEL_STOOL -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_BOWEL,
+                primaryValue = "대변",
+                icon = "💩",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
-        ACTION_RECORD_BOWEL_URINE -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_BOWEL,
-            primaryValue = "소변",
-            icon = "💧",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_BOWEL_URINE -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_BOWEL,
+                primaryValue = "소변",
+                icon = "💧",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
-        ACTION_RECORD_BOWEL_LOOSE -> PendingCareWrite(
-            clientEventId = eventId,
-            actionType = PendingWriteQueue.TYPE_BOWEL,
-            primaryValue = "묽은변",
-            icon = "⚠️",
-            timeMs = timeMs,
-            timeStr = timeStr,
-            dateKey = dateKey,
-            who = role
+        ACTION_RECORD_BOWEL_LOOSE -> PendingWriteSpec(
+            PendingCareWrite(
+                clientEventId = eventId,
+                actionType = PendingWriteQueue.TYPE_BOWEL,
+                primaryValue = "묽은변",
+                icon = "⚠️",
+                timeMs = timeMs,
+                timeStr = timeStr,
+                dateKey = dateKey,
+                who = role
+            )
         )
         else -> null
     }
@@ -285,14 +316,70 @@ class WidgetActionReceiver : BroadcastReceiver() {
     private fun queueOfflineWrite(
         appContext: Context,
         prefs: CarePrefs,
-        write: PendingCareWrite
+        spec: PendingWriteSpec
     ): String {
+        val write = spec.write
         prefs.enqueuePendingWrite(write)
         val optimistic = prefs.loadEffectiveState()
         JihoWidgetProvider.updateAllWidgets(appContext, optimistic)
         CareNotificationHelper.updateSyncNotification(appContext, optimistic)
         PendingWriteSyncWorker.enqueue(appContext)
+        showUndoNotificationForWrite(appContext, write, spec.prevSleepState)
         return OFFLINE_QUEUED_MESSAGE
+    }
+
+    private fun showUndoNotificationForWrite(
+        appContext: Context,
+        write: PendingCareWrite,
+        prevSleepState: SleepState?
+    ) {
+        val target = buildUndoTarget(write, prevSleepState) ?: return
+        val summary = buildUndoSummary(write)
+        WidgetUndoNotificationHelper.showUndoNotification(
+            context = appContext,
+            source = UndoSource.WIDGET_BUTTON,
+            summary = summary,
+            targets = listOf(target)
+        )
+    }
+
+    private fun buildUndoTarget(
+        write: PendingCareWrite,
+        prevSleepState: SleepState?
+    ): UndoTarget? = when (write.actionType) {
+        PendingWriteQueue.TYPE_SLEEP_START -> UndoTarget(
+            domain = UndoDomain.SLEEP_START,
+            recordId = write.timeMs,
+            prevSleepState = prevSleepState ?: SleepState(),
+            eventId = write.clientEventId
+        )
+        PendingWriteQueue.TYPE_SLEEP_END -> UndoTarget(
+            domain = UndoDomain.SLEEP_END,
+            recordId = write.clientEventId,
+            prevSleepState = prevSleepState,
+            eventId = write.clientEventId
+        )
+        PendingWriteQueue.TYPE_MEAL -> UndoTarget(
+            domain = UndoDomain.MEAL,
+            recordId = write.clientEventId,
+            eventId = write.clientEventId
+        )
+        PendingWriteQueue.TYPE_BOWEL -> UndoTarget(
+            domain = UndoDomain.HEALTH,
+            recordId = write.clientEventId,
+            eventId = write.clientEventId
+        )
+        else -> null
+    }
+
+    private fun buildUndoSummary(write: PendingCareWrite): String {
+        val compactTime = TimeUtils.toCompact24Hour(write.timeStr)
+        val label = when (write.actionType) {
+            PendingWriteQueue.TYPE_SLEEP_START -> "수면 시작"
+            PendingWriteQueue.TYPE_SLEEP_END -> "기상"
+            else -> write.primaryValue.ifBlank { "돌봄" }
+        }
+        return if (compactTime.isNotBlank()) "$label ($compactTime)" else label
     }
 
     companion object {

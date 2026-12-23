@@ -109,6 +109,13 @@ export function recordMealWithNote(category, icon, noteText, customTimeStr, opti
     mealLogs: sortMealLogsDesc([newEntry, ...(state.mealLogs || [])]).slice(0, MAX_LOGS),
     lastEvent
   })).then((res) => {
+    if (res && typeof options.onUndoMeta === 'function') {
+      options.onUndoMeta({
+        domain: 'meal',
+        recordId: newEntry.id,
+        eventId: lastEvent.id
+      });
+    }
     if (res && !options.silentToast) {
       showToast(`${icon} ${category} 기록됨 (${timeLabel})`, {
         type: 'success',
