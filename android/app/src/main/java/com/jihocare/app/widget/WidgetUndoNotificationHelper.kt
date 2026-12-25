@@ -112,7 +112,8 @@ object WidgetUndoNotificationHelper {
         summary: String,
         targets: List<UndoTarget>,
         nowMs: Long = System.currentTimeMillis(),
-        registerEvenIfBlocked: Boolean = true
+        registerEvenIfBlocked: Boolean = true,
+        detailText: String = ""
     ): UndoEntry? {
         if (targets.isEmpty()) return null
         val appContext = context.applicationContext
@@ -140,14 +141,25 @@ object WidgetUndoNotificationHelper {
             }
 
             val undoPendingIntent = buildUndoPendingIntent(appContext, entry)
+            val actionHint = if (source == UndoSource.VOICE_POPUP) {
+                "잘못 기록됐다면 ${UNDO_TIMEOUT_SECONDS}초 안에 눌러서 되돌리기"
+            } else {
+                "잘못 눌렀다면 ${UNDO_TIMEOUT_SECONDS}초 안에 눌러서 되돌리기"
+            }
+            val cleanDetail = detailText.trim()
+            val contentText = if (cleanDetail.isNotEmpty()) {
+                "$cleanDetail · ${UNDO_TIMEOUT_SECONDS}초 안에 되돌리기"
+            } else {
+                actionHint
+            }
 
             // Do NOT call setSilent(true): on Android, setSilent(true) suppresses heads-up pop-ups.
             // Both contentIntent and action button trigger the idempotent Undo receiver so
             // Samsung One UI "Brief pop-up" pills and "Detailed" banners both work with 1 tap.
-            val notification = NotificationCompat.Builder(appContext, CHANNEL_UNDO)
+            val builder = NotificationCompat.Builder(appContext, CHANNEL_UNDO)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("✅ $cleanSummary 기록됨")
-                .setContentText("잘못 눌렀다면 ${UNDO_TIMEOUT_SECONDS}초 안에 눌러서 되돌리기")
+                .setContentText(contentText)
                 .setContentIntent(undoPendingIntent)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -157,7 +169,10 @@ object WidgetUndoNotificationHelper {
                 .addAction(
                     NotificationCompat.Action.Builder(0, "↩️ 되돌리기", undoPendingIntent).build()
                 )
-                .build()
+            if (cleanDetail.isNotEmpty()) {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText("$cleanDetail\n$actionHint"))
+            }
+            val notification = builder.build()
 
             NotificationManagerCompat.from(appContext).notify(entry.notificationId, notification)
             entry

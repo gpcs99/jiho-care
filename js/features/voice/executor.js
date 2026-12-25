@@ -11,6 +11,7 @@ import { applyVoiceScheduleUpdate } from '../schedule/actions.js';
 import { endSleepAt, recordSleepRange, startSleepAt, toggleSleep } from '../sleep/actions.js';
 import { resolveGeminiSleepAction } from '../sleep/voiceParser.js';
 import { parseVoiceIntent } from './intentParser.js';
+import { formatVoiceCommittedSummary, formatVoiceUndoLabel } from './summaryFormatter.js';
 import { resolveGeminiPointMs } from './timeParser.js';
 
 function normalizeLocalIntent(intent, rawText) {
@@ -202,7 +203,8 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
   }
 
   let res = null;
-  let label = '';
+  let baseLabel = '';
+  let detailText = '';
   let feedbackShown = false;
   let feedbackMessage = '';
   let undoEntry = null;
@@ -212,11 +214,14 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
 
   if (sleepCmd.kind === 'start') {
     if (sleepCmd.hasExplicitTime) {
-      label = appState.sleepState?.isSleeping ? '수면 시작 시간 수정' : '수면 시작';
       res = await startSleepAt(sleepCmd.startMs, { whoSuffix, silentToast, onUndoMeta });
+      baseLabel = undoEntry?.adjusted ? '수면 시작 수정' : '수면 시작';
     } else if (!appState.sleepState?.isSleeping) {
-      label = '수면 시작';
       res = await toggleSleep({ silentToast, onUndoMeta });
+      baseLabel = undoEntry?.domain === 'sleep_end' ? '기상' : '수면 시작';
+      if (undoEntry?.domain === 'sleep_end') {
+        detailText = undoEntry.durationStr || '';
+      }
     } else {
       feedbackMessage = `이미 ${appState.sleepState.startStr || ''}부터 수면 중이에요`;
       if (!silentToast) {
@@ -226,15 +231,19 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
     }
   } else if (sleepCmd.kind === 'end') {
     if (sleepCmd.hasExplicitTime) {
-      label = '수면 끝';
       res = await endSleepAt(sleepCmd.endMs, { whoSuffix, silentToast, onUndoMeta });
+      baseLabel = '기상';
+      detailText = undoEntry?.durationStr || '';
       if (!res) {
         feedbackShown = true;
         feedbackMessage = '진행 중인 수면이 없거나 기상 시간을 기록할 수 없어요.';
       }
     } else if (appState.sleepState?.isSleeping) {
-      label = '수면 끝';
       res = await toggleSleep({ silentToast, onUndoMeta });
+      baseLabel = undoEntry?.domain === 'sleep_start' ? '수면 시작' : '기상';
+      if (undoEntry?.domain !== 'sleep_start') {
+        detailText = undoEntry?.durationStr || '';
+      }
     } else {
       feedbackMessage = "진행 중인 수면이 없어요. '2시부터 4시까지 잤어'처럼 시작과 끝 시간을 함께 말씀해 주세요.";
       if (!silentToast) {
@@ -243,24 +252,31 @@ async function executeSleepAction(sleepCmd, { whoSuffix, silentToast }) {
       feedbackShown = true;
     }
   } else if (sleepCmd.kind === 'range') {
-    label = '수면 구간 기록';
     res = await recordSleepRange(sleepCmd.startMs, sleepCmd.endMs, { whoSuffix, silentToast, onUndoMeta });
+    baseLabel = '수면';
+    detailText = undoEntry?.durationStr || '';
     if (!res) {
       feedbackShown = true;
       feedbackMessage = '수면 구간 시간이 올바르지 않아 기록하지 못했어요.';
     }
   } else if (sleepCmd.kind === 'toggle') {
-    label = appState.sleepState?.isSleeping ? '수면 끝' : '수면 시작';
     res = await toggleSleep({ silentToast, onUndoMeta });
+    baseLabel = undoEntry?.domain === 'sleep_end' ? '기상' : '수면 시작';
+    if (undoEntry?.domain === 'sleep_end') {
+      detailText = undoEntry.durationStr || '';
+    }
   }
+
+  const undoSummary = formatVoiceUndoLabel(baseLabel, undoEntry);
+  const committedSummary = formatVoiceCommittedSummary(baseLabel, detailText, undoEntry);
 
   return {
     committed: Boolean(res),
-    summary: label,
+    summary: committedSummary,
     shownOwnToast: Boolean(res) && !silentToast,
     feedbackShown,
     feedbackMessage,
-    undoEntry: res && undoEntry ? { ...undoEntry, summary: label } : null
+    undoEntry: res && undoEntry ? { ...undoEntry, summary: undoSummary } : null
   };
 }
 
@@ -280,50 +296,56 @@ async function executeHealthAction(act, { whoSuffix, silentToast }) {
     const res = await recordTemperature(act.tempC, healthOpts);
     if (!res) return { committed: false, feedbackShown: true, undoEntry: null };
     const tempLabel = Number.isFinite(Number(act.tempC)) ? `${Number(act.tempC).toFixed(1)}℃` : '';
-    const summary = `체온 ${tempLabel}`.trim();
+    const baseLabel = `체온 ${tempLabel}`.trim();
+    const undoSummary = formatVoiceUndoLabel(baseLabel, undoEntry);
     return {
       committed: true,
-      summary,
+      summary: undoSummary,
       shownOwnToast: !silentToast,
       feedbackShown: false,
-      undoEntry: undoEntry ? { ...undoEntry, summary } : null
+      undoEntry: undoEntry ? { ...undoEntry, summary: undoSummary } : null
     };
   }
 
   if (act.healthType === 'bowel') {
     const icon = act.icon || BOWEL_ICON_MAP[act.subtype] || '💩';
     const res = await recordBowel(act.subtype, icon, healthOpts);
+    const undoSummary = formatVoiceUndoLabel(act.subtype, undoEntry);
     return {
       committed: Boolean(res),
-      summary: act.subtype,
+      summary: undoSummary,
       shownOwnToast: Boolean(res) && !silentToast,
       feedbackShown: false,
-      undoEntry: res && undoEntry ? { ...undoEntry, summary: act.subtype } : null
+      undoEntry: res && undoEntry ? { ...undoEntry, summary: undoSummary } : null
     };
   }
 
   if (act.healthType === 'condition') {
     const icon = act.icon || CONDITION_ICON_MAP[act.tag] || '🩺';
     const res = await recordCondition(act.tag, icon, healthOpts);
+    const undoSummary = formatVoiceUndoLabel(act.tag, undoEntry);
     return {
       committed: Boolean(res),
-      summary: act.tag,
+      summary: undoSummary,
       shownOwnToast: Boolean(res) && !silentToast,
       feedbackShown: false,
-      undoEntry: res && undoEntry ? { ...undoEntry, summary: act.tag } : null
+      undoEntry: res && undoEntry ? { ...undoEntry, summary: undoSummary } : null
     };
   }
 
   if (act.healthType === 'fever_med') {
     const res = await recordFeverMed(act.medGroup, { ...healthOpts, dose: act.dose || '' });
     const medName = FEVER_MED_GROUPS[act.medGroup]?.name || '해열제';
-    const summary = `해열제(${medName})`;
+    const baseLabel = `해열제(${medName})`;
+    const undoSummary = formatVoiceUndoLabel(baseLabel, undoEntry);
+    const dose = String(act.dose || '').trim();
+    const committedSummary = dose ? `${undoSummary} ${dose}` : undoSummary;
     return {
       committed: Boolean(res),
-      summary,
+      summary: committedSummary,
       shownOwnToast: Boolean(res) && !silentToast,
       feedbackShown: false,
-      undoEntry: res && undoEntry ? { ...undoEntry, summary } : null
+      undoEntry: res && undoEntry ? { ...undoEntry, summary: undoSummary } : null
     };
   }
 
@@ -394,9 +416,10 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
         }
       });
       if (res) {
-        const label = isDropoff ? '등원' : '하원';
-        committedSummaries.push(label);
-        if (undoMeta) undoEntries.push({ ...undoMeta, summary: label });
+        const baseLabel = isDropoff ? '등원' : '하원';
+        const undoSummary = formatVoiceUndoLabel(baseLabel, undoMeta);
+        committedSummaries.push(undoSummary);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: undoSummary });
         if (!silentToast) singleTxShownToast = true;
       } else {
         if (!silentToast) feedbackShown = true;
@@ -417,9 +440,11 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
         }
       });
       if (res) {
-        const label = isStart ? '외출' : '외출 복귀';
-        committedSummaries.push(label);
-        if (undoMeta) undoEntries.push({ ...undoMeta, summary: label });
+        const baseLabel = isStart ? '외출' : '외출 복귀';
+        const undoSummary = formatVoiceUndoLabel(baseLabel, undoMeta);
+        const committedSummary = formatVoiceCommittedSummary(baseLabel, act.memo || '', undoMeta);
+        committedSummaries.push(committedSummary);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: undoSummary });
         if (!silentToast) singleTxShownToast = true;
       } else {
         if (!silentToast) feedbackShown = true;
@@ -443,8 +468,14 @@ export async function executeVoiceActions(actions, { whoSuffix, source, headless
         }
       });
       if (res) {
-        committedSummaries.push(`${act.category}(${act.summaryNote || act.note || '기록'})`);
-        if (undoMeta) undoEntries.push({ ...undoMeta, summary: act.category });
+        const undoSummary = formatVoiceUndoLabel(act.category, undoMeta);
+        const committedSummary = formatVoiceCommittedSummary(
+          act.category,
+          act.summaryNote || act.note || '',
+          undoMeta
+        );
+        committedSummaries.push(committedSummary);
+        if (undoMeta) undoEntries.push({ ...undoMeta, summary: undoSummary });
         if (!silentToast) singleTxShownToast = true;
       }
       continue;

@@ -132,7 +132,9 @@ export function recordTemperature(presetTempC = null, options = {}) {
       options.onUndoMeta({
         domain: 'health',
         recordId: newEntry.id,
-        eventId: lastEvent.id
+        eventId: lastEvent.id,
+        dateKey,
+        timeStr
       });
     }
     if (res && !options.silentToast) {
@@ -198,7 +200,9 @@ export function recordFeverMed(medGroup, options = {}) {
       options.onUndoMeta({
         domain: 'health',
         recordId: newEntry.id,
-        eventId: lastEvent.id
+        eventId: lastEvent.id,
+        dateKey,
+        timeStr
       });
     }
     if (res && !options.silentToast) {
@@ -246,7 +250,9 @@ export function recordBowel(subtype, icon, options = {}) {
       options.onUndoMeta({
         domain: 'health',
         recordId: newEntry.id,
-        eventId: lastEvent.id
+        eventId: lastEvent.id,
+        dateKey,
+        timeStr
       });
     }
     if (res && !options.silentToast) {
@@ -293,7 +299,9 @@ export function recordCondition(tag, icon, options = {}) {
       options.onUndoMeta({
         domain: 'health',
         recordId: newEntry.id,
-        eventId: lastEvent.id
+        eventId: lastEvent.id,
+        dateKey,
+        timeStr
       });
     }
     if (res && !options.silentToast) {

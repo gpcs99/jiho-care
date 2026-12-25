@@ -153,7 +153,9 @@ export function recordDaycareAt(isDropoff, options = {}) {
       options.onUndoMeta({
         domain: 'daycare',
         recordId: entryId,
-        eventId: lastEventId || entryId
+        eventId: lastEventId || entryId,
+        dateKey,
+        timeStr: time
       });
     }
     if (res && !options.silentToast) {
@@ -239,7 +241,9 @@ export function recordOutingAt(isStart, customMemo = '', options = {}) {
       options.onUndoMeta({
         domain: 'daycare',
         recordId: entryId,
-        eventId: lastEventId || entryId
+        eventId: lastEventId || entryId,
+        dateKey,
+        timeStr: time
       });
     }
     if (res && !options.silentToast) {

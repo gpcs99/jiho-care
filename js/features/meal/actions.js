@@ -113,7 +113,9 @@ export function recordMealWithNote(category, icon, noteText, customTimeStr, opti
       options.onUndoMeta({
         domain: 'meal',
         recordId: newEntry.id,
-        eventId: lastEvent.id
+        eventId: lastEvent.id,
+        dateKey,
+        timeStr: finalTimeStr
       });
     }
     if (res && !options.silentToast) {

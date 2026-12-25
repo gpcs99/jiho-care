@@ -3,6 +3,10 @@ import {
   analyzeInlineAudioWithGemini,
   GEMINI_KEY_STORAGE
 } from './features/voice/geminiClient.js';
+import {
+  buildVoiceUndoPayload,
+  formatHeadlessPopupMessage
+} from './features/voice/summaryFormatter.js';
 import { appState, initSync, setRole } from './state.js';
 
 let engineReady = false;
@@ -19,37 +23,10 @@ function notifyReady() {
 }
 
 function buildUndoPayloadJson(result) {
-  if (!result?.ok || !Array.isArray(result.undoEntries) || result.undoEntries.length === 0) {
-    return '';
-  }
-  const validEntries = result.undoEntries.filter(
-    item => item && typeof item.domain === 'string' && Number(item.recordId) > 0
-  );
-  if (validEntries.length === 0) return '';
-
-  const targets = validEntries.map((item) => {
-    const target = {
-      domain: item.domain,
-      recordId: Number(item.recordId),
-      eventId: Number(item.eventId) || Number(item.recordId)
-    };
-    if (item.prevSleepState && typeof item.prevSleepState === 'object') {
-      target.prevSleepState = {
-        isSleeping: Boolean(item.prevSleepState.isSleeping),
-        startTime: item.prevSleepState.startTime != null ? Number(item.prevSleepState.startTime) : null,
-        startStr: String(item.prevSleepState.startStr || '')
-      };
-    }
-    return target;
-  });
-
-  const firstSummary = String(validEntries[0]?.summary || '').trim();
-  const summary = targets.length === 1
-    ? (firstSummary || String(result.message || '음성 기록').trim())
-    : `${firstSummary || '음성 기록'} 외 ${targets.length - 1}건`;
-
+  const payload = buildVoiceUndoPayload(result);
+  if (!payload) return '';
   try {
-    return JSON.stringify({ summary, targets });
+    return JSON.stringify(payload);
   } catch (_) {
     return '';
   }
@@ -172,10 +149,12 @@ window.__runHeadlessVoiceAudio = async (requestId, base64Audio, mimeType, role, 
     if (!isStillCurrent()) return;
 
     const undoPayloadJson = buildUndoPayloadJson(result);
+    const popupMessage = formatHeadlessPopupMessage(result) ||
+      (result?.ok ? '기록이 완료되었어요.' : '기록할 내용을 찾지 못했어요.');
     notifyResult(
       numericReqId,
       Boolean(result?.ok),
-      result?.message || (result?.ok ? '기록이 완료되었어요.' : '기록할 내용을 찾지 못했어요.'),
+      popupMessage,
       undoPayloadJson
     );
   } catch (err) {

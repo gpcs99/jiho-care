@@ -2,7 +2,8 @@ import { MAX_LOGS } from '../../config.js';
 import { appState, buildCareEvent, getCurrentRole, runBoardTransaction, saveState } from '../../state.js';
 import { closeManagedModal, openManagedModal } from '../../ui/modalManager.js';
 import { showToast } from '../../ui/toast.js';
-import { buildDateKey, formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../../utils.js';
+import { buildDateKey, formatDateTimeLabel, formatDuration, formatTimeFromDate, getTimeStr, getTodayKey, toTimeInputValue } from '../../utils.js';
+import { formatVoiceRangeTime } from '../voice/summaryFormatter.js';
 
 const MAX_SLEEP_DURATION_MS = 18 * 60 * 60 * 1000;
 
@@ -98,7 +99,10 @@ export function startSleepAt(startMs, options = {}) {
   const rawMs = Number(startMs);
   if (!Number.isFinite(rawMs)) return Promise.resolve(null);
   const safeStartMs = Math.min(rawMs, Date.now());
-  const startStr = formatTimeFromDate(new Date(safeStartMs));
+  const startDate = new Date(safeStartMs);
+  const startStr = formatTimeFromDate(startDate);
+  const startDateKey = buildDateKey(startDate);
+  const startTimeLabel = formatDateTimeLabel(startDateKey, startStr);
   const role = getCurrentRole();
 
   let adjustedFrom = null;
@@ -143,6 +147,9 @@ export function startSleepAt(startMs, options = {}) {
           domain: 'sleep_start',
           recordId: safeStartMs,
           eventId: lastEventId || safeStartMs,
+          dateKey: startDateKey,
+          timeStr: startStr,
+          adjusted: false,
           prevSleepState: { isSleeping: false, startTime: null, startStr: '' }
         });
       } else if (adjustedFrom) {
@@ -150,6 +157,9 @@ export function startSleepAt(startMs, options = {}) {
           domain: 'sleep_start',
           recordId: safeStartMs,
           eventId: safeStartMs,
+          dateKey: startDateKey,
+          timeStr: startStr,
+          adjusted: true,
           prevSleepState: {
             isSleeping: true,
             startTime: adjustedFrom.prevStartTime ?? null,
@@ -160,14 +170,14 @@ export function startSleepAt(startMs, options = {}) {
     }
     if (options.silentToast) return res;
     if (startedFresh) {
-      showToast(`🌙 수면 시작 기록됨 (${startStr})`, {
+      showToast(`🌙 수면 시작 기록됨 (${startTimeLabel})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoSleepStart(safeStartMs)
       });
     } else if (adjustedFrom) {
       const { prevStartTime, prevStartStr } = adjustedFrom;
-      showToast(`🌙 수면 시작 시간을 ${startStr}으로 수정했어요`, {
+      showToast(`🌙 수면 시작 시간을 ${startTimeLabel}으로 수정했어요`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoSleepStartAdjust(safeStartMs, prevStartTime, prevStartStr)
@@ -253,6 +263,10 @@ export function endSleepAt(endMs, options = {}) {
         domain: 'sleep_end',
         recordId: createdLog.id,
         eventId: lastEventId || createdLog.id,
+        dateKey: createdLog.dateKey,
+        timeStr: createdLog.endStr,
+        startStr: createdLog.startStr,
+        durationStr: createdLog.durationStr,
         prevSleepState: {
           isSleeping: true,
           startTime: createdLog.startTime,
@@ -261,7 +275,8 @@ export function endSleepAt(endMs, options = {}) {
       });
     }
     if (res && createdLog && !options.silentToast) {
-      showToast(`☀️ 기상 기록됨 (${endStr} · ${createdLog.durationStr})`, {
+      const endTimeLabel = formatDateTimeLabel(createdLog.dateKey, createdLog.endStr);
+      showToast(`☀️ 기상 기록됨 (${endTimeLabel} · ${createdLog.durationStr})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoSleepEnd(createdLog.id, createdLog.startTime, createdLog.startStr)
@@ -299,10 +314,13 @@ export function recordSleepRange(startMs, endMs, options = {}) {
     return Promise.resolve(null);
   }
 
-  const startStr = formatTimeFromDate(new Date(safeStartMs));
-  const endStr = formatTimeFromDate(new Date(clampedEndMs));
+  const startDate = new Date(safeStartMs);
+  const endDate = new Date(clampedEndMs);
+  const startStr = formatTimeFromDate(startDate);
+  const endStr = formatTimeFromDate(endDate);
+  const startDateKey = buildDateKey(startDate);
   const durationStr = formatDuration(durationMs);
-  const dateKey = buildDateKey(new Date(clampedEndMs));
+  const dateKey = buildDateKey(endDate);
   const role = getCurrentRole();
   const who = options.whoSuffix ? `${role}${options.whoSuffix}` : role;
   const logId = nextSleepTs();
@@ -349,11 +367,18 @@ export function recordSleepRange(startMs, endMs, options = {}) {
       options.onUndoMeta({
         domain: 'sleep_range',
         recordId: logId,
-        eventId: lastEventId || logId
+        eventId: lastEventId || logId,
+        isRange: true,
+        dateKey,
+        startDateKey,
+        startStr,
+        endStr,
+        durationStr
       });
     }
     if (res && !options.silentToast) {
-      showToast(`😴 수면 기록됨 (${startStr} ~ ${endStr} · ${durationStr})`, {
+      const rangeLabel = formatVoiceRangeTime(startStr, endStr, startDateKey, dateKey);
+      showToast(`😴 수면 기록됨 (${rangeLabel} · ${durationStr})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoSleepRangeLog(logId)
@@ -381,6 +406,8 @@ export function toggleSleep(options = {}) {
         domain: 'sleep_start',
         recordId: nowMs,
         eventId: evt.id,
+        dateKey,
+        timeStr,
         prevSleepState: { isSleeping: false, startTime: null, startStr: '' }
       };
       return {
@@ -414,6 +441,10 @@ export function toggleSleep(options = {}) {
       domain: 'sleep_end',
       recordId: nowMs,
       eventId: evt.id,
+      dateKey,
+      timeStr,
+      startStr,
+      durationStr,
       prevSleepState: { isSleeping: true, startTime: startMs, startStr }
     };
 
@@ -437,7 +468,7 @@ export function toggleSleep(options = {}) {
       });
     } else if (res.sleepLogs && res.sleepLogs[0]?.id === nowMs) {
       const created = res.sleepLogs[0];
-      showToast(`☀️ 기상 기록됨 (${created.durationStr})`, {
+      showToast(`☀️ 기상 기록됨 (${created.endStr || timeStr} · ${created.durationStr})`, {
         type: 'success',
         actionLabel: '되돌리기',
         onAction: () => undoSleepEnd(created.id, created.startTime, created.startStr)

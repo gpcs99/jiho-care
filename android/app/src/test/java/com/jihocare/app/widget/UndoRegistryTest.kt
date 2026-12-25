@@ -302,12 +302,36 @@ class UndoRegistryTest {
         assertNotNull(payload)
         payload!!
         assertEquals("우유 외 1건", payload.summary)
+        assertEquals("", payload.detail)
         assertEquals(2, payload.targets.size)
         assertEquals(UndoDomain.MEAL, payload.targets[0].domain)
         assertEquals(7001L, payload.targets[0].recordId)
         assertEquals(7011L, payload.targets[0].eventId)
         assertEquals(UndoDomain.HEALTH, payload.targets[1].domain)
         assertEquals(7002L, payload.targets[1].recordId)
+
+        val timedJson = """
+            {
+              "summary": "오전 8:30 우유 외 1건",
+              "detail": "오전 8:30 우유 · 오전 9:00 수면 시작",
+              "targets": [
+                { "domain": "meal", "recordId": 7101, "eventId": 7111 },
+                { "domain": "sleep_start", "recordId": 7102, "eventId": 7112 }
+              ]
+            }
+        """.trimIndent()
+        val timedPayload = UndoJsonCodec.parseVoiceUndoPayload(timedJson)
+        assertNotNull(timedPayload)
+        timedPayload!!
+        assertEquals("오전 8:30 우유 외 1건", timedPayload.summary)
+        assertEquals("오전 8:30 우유 · 오전 9:00 수면 시작", timedPayload.detail)
+        assertEquals(2, timedPayload.targets.size)
+
+        val nullDetailPayload = UndoJsonCodec.parseVoiceUndoPayload(
+            """{"summary":"오전 8:30 식사","detail":null,"targets":[{"domain":"meal","recordId":7103}]}"""
+        )
+        assertNotNull(nullDetailPayload)
+        assertEquals("", nullDetailPayload!!.detail)
 
         assertNull(UndoJsonCodec.parseVoiceUndoPayload(""))
         assertNull(UndoJsonCodec.parseVoiceUndoPayload("not-json"))

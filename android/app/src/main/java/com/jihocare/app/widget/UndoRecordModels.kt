@@ -169,7 +169,8 @@ data class UndoEntry(
 
 data class VoiceUndoPayload(
     val summary: String,
-    val targets: List<UndoTarget>
+    val targets: List<UndoTarget>,
+    val detail: String = ""
 )
 
 object UndoJsonCodec {
@@ -206,6 +207,7 @@ object UndoJsonCodec {
             val trimmed = raw.trim()
             val targets = mutableListOf<UndoTarget>()
             var summary = fallbackSummary.trim()
+            var detail = ""
 
             if (trimmed.startsWith("[")) {
                 val arr = JSONArray(trimmed)
@@ -217,6 +219,11 @@ object UndoJsonCodec {
                 val parsedSummary = obj.optString("summary", "").trim()
                 if (parsedSummary.isNotEmpty()) {
                     summary = parsedSummary
+                }
+                detail = if (obj.has("detail") && !obj.isNull("detail")) {
+                    obj.optString("detail", "").trim()
+                } else {
+                    ""
                 }
                 val arr = obj.optJSONArray("targets") ?: obj.optJSONArray("undoEntries")
                 if (arr != null) {
@@ -231,7 +238,8 @@ object UndoJsonCodec {
             } else {
                 VoiceUndoPayload(
                     summary = summary.ifBlank { formatFallbackSummary(targets.size) },
-                    targets = targets
+                    targets = targets,
+                    detail = detail
                 )
             }
         } catch (_: Exception) {

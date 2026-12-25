@@ -595,7 +595,8 @@ class VoiceCaptureActivity : AppCompatActivity() {
                 source = UndoSource.VOICE_POPUP,
                 summary = payload.summary,
                 targets = payload.targets,
-                registerEvenIfBlocked = true
+                registerEvenIfBlocked = true,
+                detailText = payload.detail
             ) ?: return@launch
             withContext(Dispatchers.Main) {
                 if (!isFinishing && !isDestroyed && uiState == UiState.DONE && requestId == currentRequestId) {
@@ -679,7 +680,7 @@ class VoiceCaptureActivity : AppCompatActivity() {
         private const val WEBVIEW_PRELOAD_DELAY_MS = 250L
         private const val ENGINE_READY_TIMEOUT_MS = 10_000L
         private const val ANALYSIS_TIMEOUT_MS = 25_000L
-        private const val DONE_AUTO_DISMISS_MS = 2_500L
+        private const val DONE_AUTO_DISMISS_MS = 4_000L
 
         const val ACTION_OPEN_VOICE_CAPTURE = "com.jihocare.app.ui.ACTION_OPEN_VOICE_CAPTURE"
     }
