@@ -3,7 +3,7 @@ import { showToast } from '../../ui/toast.js';
 import { buildDateKey, toTimeInputValue } from '../../utils.js';
 
 export const GEMINI_KEY_STORAGE = 'jiho_gemini_api_key';
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+export const GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 
 export function getStoredGeminiApiKey() {
   return appState.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || '';
@@ -107,7 +107,37 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
 출력: [{"type":"schedule","day":"수","extendedCare":true},{"type":"checklist","text":"물티슈 챙기기"}]
 </examples>`;
 
-  const requestBody = JSON.stringify({
+  const responseSchema = {
+    type: 'ARRAY',
+    items: {
+      type: 'OBJECT',
+      properties: {
+        type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'health', 'checklist'] },
+        day: { type: 'STRING', enum: ['월', '화', '수', '목', '금', '토', '일'] },
+        extendedCare: { type: 'BOOLEAN' },
+        parentVacation: { type: 'BOOLEAN' },
+        isHoliday: { type: 'BOOLEAN' },
+        parentStay: { type: 'BOOLEAN' },
+        note: { type: 'STRING' },
+        action: { type: 'STRING', enum: ['start', 'end', 'range', 'toggle', 'drop_off', 'pick_up'] },
+        memo: { type: 'STRING' },
+        category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
+        healthType: { type: 'STRING', enum: ['temp', 'bowel', 'condition', 'fever_med'] },
+        tempC: { type: 'NUMBER' },
+        subtype: { type: 'STRING', enum: ['대변', '소변', '묽은변'] },
+        tag: { type: 'STRING', enum: ['콧물', '기침', '보챔', '구토', '컨디션 좋음'] },
+        medGroup: { type: 'STRING', enum: ['acetaminophen', 'ibuprofen'] },
+        dose: { type: 'STRING' },
+        time: { type: 'STRING' },
+        endTime: { type: 'STRING' },
+        dateOffset: { type: 'STRING', enum: ['today', 'yesterday'] },
+        text: { type: 'STRING' }
+      },
+      required: ['type']
+    }
+  };
+
+  const basePayload = {
     systemInstruction: {
       parts: [{ text: systemPrompt }]
     },
@@ -117,45 +147,25 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
           { inlineData: { mimeType, data: base64Audio } }
         ]
       }
-    ],
-    generationConfig: {
-      temperature: 0.1,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'ARRAY',
-        items: {
-          type: 'OBJECT',
-          properties: {
-            type: { type: 'STRING', enum: ['schedule', 'sleep', 'daycare', 'outing', 'meal', 'health', 'checklist'] },
-            day: { type: 'STRING', enum: ['월', '화', '수', '목', '금', '토', '일'] },
-            extendedCare: { type: 'BOOLEAN' },
-            parentVacation: { type: 'BOOLEAN' },
-            isHoliday: { type: 'BOOLEAN' },
-            parentStay: { type: 'BOOLEAN' },
-            note: { type: 'STRING' },
-            action: { type: 'STRING', enum: ['start', 'end', 'range', 'toggle', 'drop_off', 'pick_up'] },
-            memo: { type: 'STRING' },
-            category: { type: 'STRING', enum: ['식사', '우유', '간식·기타', '약', '영양제'] },
-            healthType: { type: 'STRING', enum: ['temp', 'bowel', 'condition', 'fever_med'] },
-            tempC: { type: 'NUMBER' },
-            subtype: { type: 'STRING', enum: ['대변', '소변', '묽은변'] },
-            tag: { type: 'STRING', enum: ['콧물', '기침', '보챔', '구토', '컨디션 좋음'] },
-            medGroup: { type: 'STRING', enum: ['acetaminophen', 'ibuprofen'] },
-            dose: { type: 'STRING' },
-            time: { type: 'STRING' },
-            endTime: { type: 'STRING' },
-            dateOffset: { type: 'STRING', enum: ['today', 'yesterday'] },
-            text: { type: 'STRING' }
-          },
-          required: ['type']
-        }
-      }
-    }
-  });
+    ]
+  };
 
   let lastError = null;
   for (let i = 0; i < GEMINI_MODELS.length; i++) {
     const model = GEMINI_MODELS[i];
+    const isGemini4 = model.startsWith('gemini-4-') || model === 'gemini-helium';
+    const generationConfig = isGemini4
+      ? {
+          thinkingConfig: { thinkingLevel: 'LOW' },
+          responseMimeType: 'application/json',
+          responseSchema
+        }
+      : {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+          responseSchema
+        };
+
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
@@ -164,7 +174,7 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
           'Content-Type': 'application/json',
           'x-goog-api-key': apiKey
         },
-        body: requestBody,
+        body: JSON.stringify({ ...basePayload, generationConfig }),
         ...(options?.signal ? { signal: options.signal } : {})
       }
     );
@@ -177,18 +187,25 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
       } catch (_) {}
       const err = new Error(`Gemini API error: ${response.status}${detail ? ` (${detail})` : ''}`);
       lastError = err;
-      const isModelUnsupported =
+      const shouldFallback =
         response.status === 404 ||
-        /not found|not supported|unsupported|deprecated|unknown model/i.test(detail);
-      if (isModelUnsupported && i < GEMINI_MODELS.length - 1) {
-        console.warn(`Gemini 모델(${model}) 미지원(${response.status}), 폴백 모델(${GEMINI_MODELS[i + 1]})로 재시도합니다.`);
+        response.status === 429 ||
+        response.status === 503 ||
+        /not found|not supported|unsupported|deprecated|unknown model|quota|resource_exhausted|overloaded|unavailable/i.test(detail);
+      if (shouldFallback && i < GEMINI_MODELS.length - 1) {
+        console.warn(`Gemini 모델(${model}) 실패(${response.status}), 폴백 모델(${GEMINI_MODELS[i + 1]})로 재시도합니다.`);
         continue;
       }
       throw err;
     }
 
     const data = await response.json();
-    const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const rawJson = parts
+      .filter((part) => !part?.thought && typeof part?.text === 'string')
+      .map((part) => part.text)
+      .join('')
+      .trim();
     if (!rawJson) throw new Error('Empty Gemini response');
 
     const actions = JSON.parse(rawJson);
