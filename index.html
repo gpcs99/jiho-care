@@ -43,6 +43,7 @@
       <!-- 상단 빠른 이동 바 -->
       <nav class="mt-2.5 flex items-center gap-1.5 overflow-x-auto py-1 px-0.5" aria-label="섹션 바로가기">
         <button type="button" data-section-target="sec-checklist" onclick="jumpToSection('sec-checklist')" class="btn-press shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">📋 준비물</button>
+        <button type="button" data-section-target="sec-timeline" onclick="jumpToSection('sec-timeline')" class="btn-press shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">📝 지호의 하루</button>
         <button type="button" data-section-target="sec-daycare" onclick="jumpToSection('sec-daycare')" class="btn-press shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🎒 등·하원</button>
         <button type="button" data-section-target="sec-sleep" onclick="jumpToSection('sec-sleep')" class="btn-press shrink-0 bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🌙 수면</button>
         <button type="button" data-section-target="sec-meal" onclick="jumpToSection('sec-meal')" class="btn-press shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full text-xs font-extrabold transition">🍚 식사·약</button>
@@ -134,6 +135,40 @@
         </form>
 
         <ul id="checklistContainer" class="space-y-2"></ul>
+      </div>
+    </section>
+
+    <!-- 4-1. 지호의 하루 (최근 7일 통합 타임라인) -->
+    <section id="sec-timeline" class="scroll-mt-44 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <button type="button" onclick="toggleSection('sec-timeline')" class="w-full flex items-center justify-between gap-2 text-left">
+        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5 min-w-0">
+          <span>📝</span> <span class="truncate">지호의 하루</span>
+          <span class="hidden sm:inline text-xs font-normal text-slate-400 shrink-0">최근 7일 시간순</span>
+        </h2>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="timelineHeaderBadge" class="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">오늘 기록 없음</span>
+          <span id="sec-timeline-chevron" class="text-slate-400 text-sm font-bold transition-transform">▾</span>
+        </div>
+      </button>
+
+      <div id="sec-timeline-body" class="mt-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+            <button type="button" id="timelineSortAscBtn" onclick="setTimelineSortOrder('asc')" aria-pressed="true" class="px-2.5 py-1 rounded-md bg-white text-slate-800 shadow-sm font-extrabold transition">아침→저녁</button>
+            <button type="button" id="timelineSortDescBtn" onclick="setTimelineSortOrder('desc')" aria-pressed="false" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 font-bold transition">최신순</button>
+          </div>
+          <button type="button" id="timelineToggleAllBtn" onclick="toggleAllTimelineDays()" class="btn-press text-xs font-bold text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200/70 px-2.5 py-1 rounded-lg transition">모두 펼치기</button>
+        </div>
+
+        <div id="timelineFilterChips" class="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="지호의 하루 항목 필터">
+          <button type="button" data-timeline-filter="ALL" onclick="setTimelineCategoryFilter('ALL')" aria-pressed="true" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold border transition bg-indigo-600 text-white border-indigo-600">전체</button>
+          <button type="button" data-timeline-filter="daycare" onclick="setTimelineCategoryFilter('daycare')" aria-pressed="false" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🎒 등·하원</button>
+          <button type="button" data-timeline-filter="sleep" onclick="setTimelineCategoryFilter('sleep')" aria-pressed="false" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🌙 수면</button>
+          <button type="button" data-timeline-filter="meal" onclick="setTimelineCategoryFilter('meal')" aria-pressed="false" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🍚 식사·약</button>
+          <button type="button" data-timeline-filter="health" onclick="setTimelineCategoryFilter('health')" aria-pressed="false" class="btn-press shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">🩺 건강</button>
+        </div>
+
+        <div id="timelineList" class="space-y-2"></div>
       </div>
     </section>
 

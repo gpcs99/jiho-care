@@ -36,10 +36,12 @@ export function formatTime24ToKo(h24, m) {
 }
 
 export function parseKoTimeTo24(timeStr) {
-  if (!timeStr) return '';
+  if (typeof timeStr !== 'string' || !timeStr) return '';
   const m = timeStr.match(/(오전|오후)\s*(\d{1,2}):(\d{2})/);
   if (!m) return '';
   let h = parseInt(m[2], 10);
+  const min = parseInt(m[3], 10);
+  if (h < 0 || h > 12 || min < 0 || min > 59) return '';
   if (m[1] === '오후' && h < 12) h += 12;
   if (m[1] === '오전' && h === 12) h = 0;
   return `${String(h).padStart(2, '0')}:${m[3]}`;

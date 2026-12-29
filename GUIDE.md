@@ -8,9 +8,9 @@
   python -m http.server 8080
   ```
   브라우저에서 `http://localhost:8080` 접속
-- **순수 로직 · 배선 계약 단위 테스트 (Node.js 내장 `node:test`, 현재 36건):**
+- **순수 로직 · 배선 계약 단위 테스트 (Node.js 내장 `node:test`, 현재 54건):**
   ```powershell
-  node --test tests/wiringContract.test.mjs tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs
+  node --test tests/wiringContract.test.mjs tests/timeline.test.mjs tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs tests/voiceSummary.test.mjs
   ```
 
 ## 2. 디렉토리 구조
@@ -43,6 +43,7 @@ jiho-care/
 │   └── features/
 │       ├── registry.js        # 전체 도메인 feature 등록·모달·windowHandlers 자동 취합
 │       ├── summary/           # 상단 현재 상태 & 오늘 담당 요약 & 오늘 돌봄 요약 칩 (render, index)
+│       ├── timeline/          # 지호의 하루: 최근 7일 통합 타임라인 & 필터·정렬·아코디언 (compute, render, index)
 │       ├── daycare/           # 등·하원/외출/알림 로그 (helpers, actions, render, modal, index)
 │       ├── sleep/             # 수면 트래커 & 수면 음성 파서 (voiceParser, actions, render, modal, index)
 │       ├── meal/              # 식사·우유·간식·약·영양제 & 필터/검색 (actions, render, modal, index)

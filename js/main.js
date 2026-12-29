@@ -78,8 +78,12 @@ setInterval(() => {
   checkAndHandleDateRollover();
   if (appState.sleepState && appState.sleepState.isSleeping) {
     const elapsedMs = Math.max(0, Date.now() - (appState.sleepState.startTime || Date.now()));
+    const elapsedLabel = `${formatDuration(elapsedMs)} 경과`;
     const el = document.getElementById('sleepElapsedText');
-    if (el) el.textContent = `${formatDuration(elapsedMs)} 경과`;
+    if (el) el.textContent = elapsedLabel;
+    document.querySelectorAll('[data-timeline-sleep-elapsed]').forEach((badge) => {
+      badge.textContent = elapsedLabel;
+    });
   }
   const feverBox = document.getElementById('feverMedStatusBox');
   if (feverBox && !feverBox.classList.contains('hidden')) {

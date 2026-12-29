@@ -9,6 +9,7 @@
 | 상태 & 동기화 | `js/state.js` | `appState`(`healthLogs` 포함), `saveState()`, `runBoardTransaction()`, `initSync(renderCallback, onInitialSyncCallback)`, `setRole()`, `weekDates` |
 | 유틸리티 | `js/utils.js` | 날짜/시간 포맷·정렬(`buildDateKey`, `getTodayKey`, `getTimeStr`, `formatTimeFromDate`, `formatShortDate`, `getSortableTime`, `parseKoTimeTo24`, `parseTimeToMinutes`, `compareDateTimeLogsDesc`, `formatDateTimeLabel`), `escapeHtml`, `getPersonBadge` |
 | 상단 요약 & 돌봄 칩 | `js/features/summary/` (`render.js`, `index.js`) | `renderSummarySection()`, `renderTodayCareStats()` (현재 상태, 오늘 등·하원 담당/조부모 방문 배지, 오늘 밥·우유·간식·수면·영양제 요약 칩) |
+| 지호의 하루 (7일 통합 타임라인) | `js/features/timeline/` (`compute.js`, `render.js`, `index.js`) | `buildWeeklyTimeline()`, `renderTimelineSection()`, `toggleTimelineDay()`, `toggleAllTimelineDays()`, `setTimelineSortOrder()`, `setTimelineCategoryFilter()` (최근 7일 4종 기록·진행 중 수면 시간순 통합, 날짜별 아코디언·빈 날짜 헤더 유지, 아침→저녁/최신순 토글, 카테고리 필터, 원본 도메인 수정·삭제 100% 연동) |
 | 등·하원 / 외출 | `js/features/daycare/` (`helpers.js`, `actions.js`, `render.js`, `modal.js`, `index.js`) *(호환 심: `daycareHelpers.js`)* | `toggleDaycare()`, `toggleOuting()`, `recordDaycareAt()`, `recordOutingAt()`, `undoActionRecord()`, `recalcStatusFromLogs()`, 로그 수정/삭제 모달(`actionLogEditModal`), 섹션 렌더링(`renderDaycareSection()`), 순수 헬퍼(`sortActionLogsDesc`, `computeStatusFromLogs`, `extractOutingMemo`, `hasDuplicateActionLog`, `findPriorOutingMemoForDate`) |
 | 수면 트래커 | `js/features/sleep/` (`voiceParser.js`, `actions.js`, `render.js`, `modal.js`, `index.js`) *(호환 심: `sleepVoice.js`)* | `toggleSleep()`, `startSleepAt()`, `endSleepAt()`, `recordSleepRange()`, `sortSleepLogsDesc()`, `undoSleepStart()`/`undoSleepStartAdjust()`/`undoSleepEnd()`/`undoSleepRangeLog()`, 수면 시간 수정 모달(`sleepEditModal`), 섹션 렌더링(`renderSleepSection()`), DOM/Firebase 무의존 수면 음성 파서(`parseSleepVoiceCommand`, `resolveGeminiSleepAction`) |
 | 식사·간식·약·영양제 | `js/features/meal/` (`actions.js`, `render.js`, `modal.js`, `index.js`) | `recordMeal()`, `recordMealWithNote()`, `sortMealLogsDesc()`, `undoMealRecord()`, `openMealEditModal()`/`mealEditModal`, `renderMealSection()`, 필터·검색·보기모드(`setMealViewMode`, `setMealCategoryFilter`, `setMealSearchQuery`, `resetMealFilters`) |
@@ -59,7 +60,7 @@
 7. **식사**: `밥|식사|이유식` 또는 `아침|점심|저녁`(단, `내일|모레|준비물|챙기|챙겨` 메모 제외) → `식사 🍚`
    > `아침/점심/저녁`이 식사 키워드에 포함되어 있으므로, 영양제·우유·해열제/약·간식 및 건강(체온·배변·컨디션) 분기를 반드시 `식사`보다 먼저 검사합니다.
 8. **그 외 일반 문장**: `checklist`에 자동 등록 (미래 시각 제한 예외)
-- 단위 테스트: `node --test tests/wiringContract.test.mjs tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs` (36건)
+- 단위 테스트: `node --test tests/wiringContract.test.mjs tests/timeline.test.mjs tests/sleepVoice.test.mjs tests/healthHelpers.test.mjs tests/voiceTime.test.mjs tests/voiceIntent.test.mjs tests/daycareHelpers.test.mjs tests/voiceSummary.test.mjs` (54건)
 
 ### 시간 형식 규칙
 - 저장 및 화면 표시 문자열은 `오전/오후 H:MM` 형식으로 통일 (`getTimeStr()`, `formatTime24ToKo()`).

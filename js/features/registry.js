@@ -6,10 +6,12 @@ import { reportFeature } from './report/index.js';
 import { scheduleFeature } from './schedule/index.js';
 import { sleepFeature } from './sleep/index.js';
 import { summaryFeature } from './summary/index.js';
+import { timelineFeature } from './timeline/index.js';
 import { voiceFeature } from './voice/index.js';
 
 export const FEATURES = [
   summaryFeature,
+  timelineFeature,
   daycareFeature,
   sleepFeature,
   mealFeature,

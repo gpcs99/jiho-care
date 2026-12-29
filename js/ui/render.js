@@ -13,6 +13,7 @@ import { renderWeeklyReport } from '../features/report/render.js';
 import { renderScheduleSection } from '../features/schedule/render.js';
 import { renderSleepSection } from '../features/sleep/render.js';
 import { renderSummarySection, renderTodayCareStats } from '../features/summary/render.js';
+import { renderTimelineSection } from '../features/timeline/render.js';
 import { getSortableTime } from '../utils.js';
 import { showPastLogs } from './logList.js';
 
@@ -25,6 +26,7 @@ export {
   renderScheduleSection,
   renderSleepSection,
   renderSummarySection,
+  renderTimelineSection,
   renderTodayCareStats,
   renderWeeklyReport,
   resetMealFilters,
