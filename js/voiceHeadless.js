@@ -71,6 +71,9 @@ function resolveHeadlessApiKey(nativeApiKey) {
 function formatHeadlessError(err) {
   const raw = String(err?.message || '').trim();
   if (!raw) return '음성 분석 중 오류가 발생했어요. 다시 시도해 주세요.';
+  if (err?.code === 'GEMINI_TIMEOUT' || /timeout|timed out/i.test(raw)) {
+    return 'AI 응답이 지연되고 있어요. 잠시 후 다시 말씀해 주세요.';
+  }
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
     return '네트워크 연결이 불안정해요. 인터넷 연결을 확인한 뒤 다시 말씀해 주세요.';
   }

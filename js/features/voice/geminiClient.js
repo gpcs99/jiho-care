@@ -1,9 +1,14 @@
 import { appState, saveState } from '../../state.js';
 import { showToast } from '../../ui/toast.js';
 import { buildDateKey, toTimeInputValue } from '../../utils.js';
+import {
+  DEFAULT_PER_MODEL_TIMEOUT_MS,
+  GEMINI_MODELS,
+  requestGeminiJsonWithFallback
+} from './geminiTransport.js';
 
 export const GEMINI_KEY_STORAGE = 'jiho_gemini_api_key';
-export const GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+export { DEFAULT_PER_MODEL_TIMEOUT_MS, GEMINI_MODELS };
 
 export function getStoredGeminiApiKey() {
   return appState.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || '';
@@ -150,67 +155,12 @@ export async function analyzeInlineAudioWithGemini(base64Audio, mimeType, apiKey
     ]
   };
 
-  let lastError = null;
-  for (let i = 0; i < GEMINI_MODELS.length; i++) {
-    const model = GEMINI_MODELS[i];
-    const isGemini4 = model.startsWith('gemini-4-') || model === 'gemini-helium';
-    const generationConfig = isGemini4
-      ? {
-          thinkingConfig: { thinkingLevel: 'LOW' },
-          responseMimeType: 'application/json',
-          responseSchema
-        }
-      : {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema
-        };
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({ ...basePayload, generationConfig }),
-        ...(options?.signal ? { signal: options.signal } : {})
-      }
-    );
-
-    if (!response.ok) {
-      let detail = '';
-      try {
-        const errJson = await response.json();
-        detail = errJson?.error?.message || '';
-      } catch (_) {}
-      const err = new Error(`Gemini API error: ${response.status}${detail ? ` (${detail})` : ''}`);
-      lastError = err;
-      const shouldFallback =
-        response.status === 404 ||
-        response.status === 429 ||
-        response.status === 503 ||
-        /not found|not supported|unsupported|deprecated|unknown model|quota|resource_exhausted|overloaded|unavailable/i.test(detail);
-      if (shouldFallback && i < GEMINI_MODELS.length - 1) {
-        console.warn(`Gemini 모델(${model}) 실패(${response.status}), 폴백 모델(${GEMINI_MODELS[i + 1]})로 재시도합니다.`);
-        continue;
-      }
-      throw err;
-    }
-
-    const data = await response.json();
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    const rawJson = parts
-      .filter((part) => !part?.thought && typeof part?.text === 'string')
-      .map((part) => part.text)
-      .join('')
-      .trim();
-    if (!rawJson) throw new Error('Empty Gemini response');
-
-    const actions = JSON.parse(rawJson);
-    return Array.isArray(actions) ? actions : [actions];
-  }
-
-  throw lastError || new Error('Gemini API error');
+  return requestGeminiJsonWithFallback({
+    basePayload,
+    responseSchema,
+    apiKey,
+    models: options?.models || GEMINI_MODELS,
+    perModelTimeoutMs: options?.perModelTimeoutMs ?? DEFAULT_PER_MODEL_TIMEOUT_MS,
+    signal: options?.signal || null
+  });
 }

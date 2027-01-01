@@ -25,8 +25,9 @@ export function stopActiveRecognition() {
 export function startWebSpeechFallback(onTranscript) {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
+    setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
     showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. 스마트폰 크롬 또는 사파리에서 이용해 주세요.', { type: 'error', durationMs: 5000 });
-    return;
+    return false;
   }
   stopActiveRecognition();
   const recognition = new SpeechRecognition();
@@ -51,6 +52,7 @@ export function startWebSpeechFallback(onTranscript) {
   };
 
   recognition.start();
+  return true;
 }
 
 function bindNativeAudioCallbacks({ getApiKey, onInlineAudio, onTranscript }) {
@@ -82,9 +84,16 @@ function bindNativeAudioCallbacks({ getApiKey, onInlineAudio, onTranscript }) {
     try {
       await onInlineAudio(base64Audio, mimeType || 'audio/mp4', apiKey);
     } catch (err) {
-      console.warn('Gemini 음성 분석 실패, 기본 음성 인식으로 전환합니다:', err);
-      showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${err?.message || '알 수 없는 오류'})`, { type: 'error', durationMs: 5000 });
-      startWebSpeechFallback(onTranscript);
+      console.warn('Gemini 음성 분석 실패:', err);
+      setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
+      const detail = err?.message || '알 수 없는 오류';
+      const hasWebSpeech = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (hasWebSpeech) {
+        showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${detail})`, { type: 'error', durationMs: 5000 });
+        startWebSpeechFallback(onTranscript);
+      } else {
+        showToast(`AI 음성 분석에 실패했어요. (${detail})`, { type: 'error', durationMs: 5500 });
+      }
       return;
     }
     setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
@@ -168,9 +177,16 @@ export async function startVoiceRecordingFlow({ getApiKey, onAudioBlob, onInline
         const audioBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
         await onAudioBlob(audioBlob, apiKey);
       } catch (err) {
-        console.warn('Gemini 음성 분석 실패, 기본 음성 인식으로 전환합니다:', err);
-        showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${err?.message || '알 수 없는 오류'})`, { type: 'error', durationMs: 5000 });
-        startWebSpeechFallback(onTranscript);
+        console.warn('Gemini 음성 분석 실패:', err);
+        setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
+        const detail = err?.message || '알 수 없는 오류';
+        const hasWebSpeech = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+        if (hasWebSpeech) {
+          showToast(`AI 분석 실패로 기본 음성 인식으로 전환합니다. (${detail})`, { type: 'error', durationMs: 5000 });
+          startWebSpeechFallback(onTranscript);
+        } else {
+          showToast(`AI 음성 분석에 실패했어요. (${detail})`, { type: 'error', durationMs: 5500 });
+        }
         return;
       }
       setVoiceBtnText(IDLE_VOICE_BTN_TEXT);
